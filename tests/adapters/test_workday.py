@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import httpx
@@ -8,6 +9,7 @@ from jobradar.adapters.base import SkipRecord
 from jobradar.adapters.recording import ReplayTransport
 from jobradar.adapters.workday import WorkdayAdapter, cities_of, country_locations, recruit_type_of
 from jobradar.models import SourceConfig
+from jobradar.sources import parse_file
 
 FX = Path(__file__).parent.parent / "fixtures" / "workday"
 
@@ -212,6 +214,29 @@ def _listed(*paths, total=0):
         {"title": path, "externalPath": "/job/" + path, "locationsText": "Shanghai"}
         for path in paths
     ]}
+
+
+def test_jll_china_reads_all_five_observed_pages():
+    source_file = Path(__file__).resolve().parents[2] / "sources/workday.yaml"
+    cfg = next(item for item in parse_file(source_file) if item.id == "workday-jll-china")
+    offsets = []
+
+    def handle(request):
+        if request.method == "POST":
+            body = json.loads(request.content)
+            offset = body["offset"]
+            offsets.append(offset)
+            assert body["searchText"] == "China"
+            return httpx.Response(200, json=_listed(
+                *(f"position-{i}" for i in range(offset, offset + 20)),
+                total=100 if offset == 0 else 0,
+            ))
+        return httpx.Response(200, json={"jobPostingInfo": {"jobDescription": "<p>Job description</p>"}})
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as client:
+        jobs = list(WorkdayAdapter(cfg, client, sleep=lambda _: None).fetch_all())
+    assert offsets == [0, 20, 40, 60, 80]
+    assert len({item.source_job_id for item in jobs}) == 100
 
 
 @pytest.mark.parametrize("pages,cap", [

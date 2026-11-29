@@ -242,10 +242,11 @@ sources:
     params:
       host: jll.wd1.myworkdayjobs.com
       tenant: jll
-      site: jllcareerschina   # 中国专用站点，80 岗里全是中文岗位名
+      site: jllcareerschina
       country: China
       search_text: China
-      max_pages: 4
+      # 2026-11-29 官网中国站已到100条列表结果，第5页仍有20条。
+      max_pages: 8
 
   - id: workday-ctbc
     company: 中国信托商业银行
