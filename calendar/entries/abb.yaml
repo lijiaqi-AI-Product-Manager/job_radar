@@ -1,28 +1,44 @@
-group: ABB
+group: ABB中国
 entries:
 - id: abb-campus-entry
   company: ABB
+  product: 毕业生与初级人才招聘
   project_type: 校招
-  apply_url: https://careers.abb/global/en
+  apply_url: https://careers.abb/china/zh/early-careers
   source:
     type: official_site
-    name: ABB招聘官网
-    url: https://careers.abb/global/en
-  as_of: '2026-10-22'
+    name: ABB中国招聘官网
+    url: https://careers.abb/china/zh/early-careers
+  as_of: '2026-11-30'
   jd:
     status: official_page
-    url: https://careers.abb/global/en
-  notes: 官方招聘入口（2026-10-22 访问确认；页面标题：Job and Career opportunities at ABB | ABB Careers）。入口页未写明批次/网申时间/城市，按红线留空，以官网为准。
+    url: https://careers.abb/china/zh/early-careers
+  notes: 官网介绍毕业生和初级人才项目，并提供职位搜索入口。具体城市、届次和报名时间以各职位页面为准。
 - id: abb-social-entry
   company: ABB
+  product: 官方职位搜索
   project_type: 社招
-  apply_url: https://careers.abb/global/en
+  apply_url: https://careers.abb/china/zh/search-results
   source:
     type: official_site
-    name: ABB招聘官网
-    url: https://careers.abb/global/en
-  as_of: '2026-10-22'
+    name: ABB中国招聘官网申请指南
+    url: https://careers.abb/china/zh/how-to-apply
+  as_of: '2026-11-30'
   jd:
     status: official_page
-    url: https://careers.abb/global/en
-  notes: 官方招聘入口（2026-10-22 访问确认；页面标题：Job and Career opportunities at ABB | ABB Careers）。入口页未写明批次/网申时间/城市，按红线留空，以官网为准。
+    url: https://careers.abb/china/zh/search-results
+  notes: ABB中国官网的中文职位搜索入口，可按所在地和合同类型筛选。具体岗位与截止时间以官网为准。
+- id: abb-intern-entry
+  company: ABB
+  product: 实习与学生岗位
+  project_type: 实习
+  apply_url: https://careers.abb/china/zh/search-results?qkcontracttype=Intern+Student
+  source:
+    type: official_site
+    name: ABB中国招聘官网早期职业机会
+    url: https://careers.abb/china/zh/early-careers
+  as_of: '2026-11-30'
+  jd:
+    status: official_page
+    url: https://careers.abb/china/zh/search-results?qkcontracttype=Intern+Student
+  notes: 官网学生机会栏目给出的实习合同类型筛选入口。具体岗位、城市和投递时间以官网为准。
