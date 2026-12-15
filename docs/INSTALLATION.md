@@ -1,17 +1,54 @@
 # 安装与版本兼容
 
-日常求职推荐先按[第一次使用](GETTING-STARTED.md)把需求发给助手，由它引导接入。各平台的技能与 MCP 路径见[平台说明](PLATFORMS.md)。以下细节供负责配置的人或助手参考。
+如果你只想找工作，先看[第一次使用](GETTING-STARTED.md)。下面的步骤适用于负责在[兼容环境](PLATFORMS.md)里配置查询工具的人。
 
-需要 Python 3.11+。默认升级当前正式版，最低已验证兼容基线为2.3.1。在实际运行 CLI 或 MCP 的 Python 环境中升级：
+## 安装或升级
+
+已有数据时，可用 `jobradar doctor --quick` 快速查看三个库能否打开和最后观测时间。需要验证完整性或排查来源问题时，运行 `jobradar doctor`。更新流程始终执行完整校验。
+
+需要 Python 3.11 或更新版本。请在客户端实际使用的环境中运行以下命令。包名是 `jobsearchradar`，可执行文件为 `jobradar` 和 `jobradar-mcp`。只用终端时可省略 `[mcp]`。
 
 ```bash
-pip install --upgrade "jobsearchradar[mcp]"
+python -m pip install --upgrade "jobsearchradar[mcp]"
 jobradar --version
 jobradar search --help
 jobradar calendar --help
 ```
 
-仅使用 CLI 可以安装 `jobsearchradar`。包名是 `jobsearchradar`，命令仍为 `jobradar` / `jobradar-mcp`。
+使用八语清单、学历筛选和观测排序需 **3.0.0 或更高版本**。搜索帮助应包含 `--degree`、`--sort-by`、`--lang`、`--format`、`--output`、`--deadline-before`，日历帮助应包含 `--city` 和 `--include-expired`。如果客户端仍显示旧参数，请核对实际可执行文件路径，重启对应连接，不要删除用户的查询条件。
+
+## 首次下载与验证
+
+```bash
+jobradar update
+jobradar doctor
+jobradar search --city 上海 --type intern --sort-by recent --format text --lang zh --limit 3
+```
+
+首次更新要联网。2026 年 12 月 15 日核验的样本需要下载约 163 MB，三库文件共约 670 MB。请为切换和校验预留约 2 GiB 空间，实际占用以 [存储说明](STORAGE.md) 和本机检查结果为准。
+
+默认数据目录为 `~/.cache/jobradar`。自定义时，终端和 MCP 服务需使用同一个 `JOBRADAR_HOME`。更新会先校验三库再切换活动快照。通过 `doctor` 的 `data_dir` 核对实际位置，并查看数据时间与来源状态。快照新鲜不保证每条岗位仍可投。
+
+[首次准备](../skill/jobradar/references/setup.md) 提供本地 stdio 配置。重新连接后调用 `data_status` 和 `search_jobs`，核对返回的来源、数据时间和实际结果。空结果应有对应查询说明。若要导出网页，使用有文件写入权限的本地终端，见[个人条件查询](CANDIDATE-SEARCH.md)。
+
+## 固定源码备用安装
+
+需要复现 3.0.0 时，先确认 [v3.0.0 标签](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/v3.0.0) 已发布。以下命令无需 Git，会重新安装目标包和相关依赖，建议使用独立环境。
+
+```bash
+python -m pip install --upgrade --force-reinstall "jobsearchradar[mcp] @ https://github.com/lijiaqi-AI-Product-Manager/job_radar/archive/v3.0.0.zip"
+```
+
+[PyPI 官方元数据](https://pypi.org/pypi/jobsearchradar/json)给出索引当前版本。[安装目标](install-target.json)区分本次发行目标、基础兼容版本与最近一次正式索引复测。`verified_on` 对应 `pypi_version_checked` 的实际验证日期。
+
+维护者可用 `scripts/check_installed_cli.py --python <目标环境的 Python>` 在临时样本上执行离线兼容检查。核对固定源码安装时另加 `--require-pinned-source`。发布流程见[发布配置](PUBLISHING.md)。
+
+## 历史安装记录
+
+以下结果只对应列明的版本、测试环境与数据时间。
+
+<details>
+<summary>展开 2.x 安装、更新与渠道核验</summary>
 
 2026-11-26 从 PyPI 官方索引无缓存安装 `2.3.10` 后，14 项安装检查全部通过。独立安装的 76 个运行文件和两份词表与发行标签逐字节一致。在当天公开快照上实调 9 个 MCP 工具共 19 次，其中 18 次返回值与 CLI 一致，另一次验证错误参数后的恢复。再次更新同一代快照时，岗位、正文、日历三个库均跳过下载。[详细复测](../evals/results/2026-11-26.md)
 
@@ -23,17 +60,11 @@ jobradar calendar --help
 
 2026-11-08已从PyPI官方普通索引无缓存全新安装`2.3.6`：14项安装检查、MCP九工具17次调用、16组CLI结果对照及错误恢复通过。76个运行文件和2份词表与固定标签一致，GitHub/PyPI发行文件实际下载摘要一致；两枚实际徽章均为2.3.6，PyPI首页与main README逐字一致。同一代快照再次更新跳过岗位、正文与日历三库，没有重复下载。
 
-以下为有日期的历史验证记录。
-
 2026-11-05已从PyPI官方普通索引无缓存升级至`2.3.4`：14项安装检查、MCP九工具16次调用、15组CLI对照及错误恢复通过。76个运行文件和2份分类资源与固定标签一致，GitHub/PyPI发行文件实际下载摘要一致。PyPI首页正文与GitHub main README逐字一致；发行前后核对版本、构建正文、快照时间和统计，PR阻止在版本不变时单独修改主页介绍。
-
-以下为此前发行的验证记录。
 
 2026-11-05已从PyPI官方普通索引无缓存全新安装`2.3.3`：14项安装兼容检查、MCP九工具16次调用、15组CLI对照与错误恢复通过。76个运行文件及2份职类/公司映射与v2.3.3逐字节一致；GitHub与PyPI的wheel和源码包实际下载SHA-256一致，三份GitHub发行附件全部通过摘要及大小核对。
 
 该正式安装完成`2026-11-05T08:58:42Z`快照的真实三库更新：12项发布检查无跳过、37条文档示例通过；更新中的旧读者保持可用，释放后重复更新清理闲置旧代。首次GitHub下载HTTP失败后原三库哈希不变，普通重试成功；另一次不可达连接验证确认失败时活动指针与三库SHA-256均保留。快照与来源范围见[覆盖口径](COVERAGE.md)和[空间说明](STORAGE.md)。
-
-以下为此前2.3.2的已完成记录。
 
 2026-11-05已从PyPI官方普通索引无缓存全新安装`2.3.2`：14项安装兼容检查、MCP九工具16次调用、15组CLI对照与错误恢复通过。76个运行文件及2份职类/公司映射与v2.3.2逐字节一致；GitHub与PyPI的wheel和源码包实际下载SHA-256一致，三份GitHub发行附件全部通过摘要及大小核对。无效通用GitHub令牌不影响三库下载；连接失败场景中，活动指针和三库哈希均保留。
 
@@ -41,11 +72,7 @@ jobradar calendar --help
 
 2026-11-04已从PyPI官方普通索引无缓存全新安装`2.3.1`：14项安装兼容检查、MCP九工具16次调用、15组CLI结果对照和错误恢复通过。76个包内运行文件及2份职类/公司映射与固定标签逐字节一致；GitHub与PyPI的wheel、源码包SHA-256一致。正式安装完成无损正文流三库下载，再次更新跳过全部未变化文件，默认保留一代快照。
 
-以下2.2.2及更早结果为历史记录。
-
 2026-11-03已在本次独立环境从正式PyPI索引无缓存安装 `2.2.2`：7项CLI兼容检查、MCP九工具16次调用、15次CLI结果对照及错误恢复通过。72个包内运行文件与固定标签逐字节一致。依赖沿用该隔离环境中已从官方索引准备的版本。
-
-以下为历史安装记录：
 
 2026-11-03已在独立环境从正式PyPI索引无缓存复装 `2.2.1`：7项CLI兼容检查、MCP九工具16次调用、15次CLI结果对照及错误恢复通过。72个包内运行文件与固定标签逐字节一致；GitHub与PyPI的wheel及源码包SHA-256一致。依赖沿用该独立环境中已验证的官方依赖。
 
@@ -59,49 +86,24 @@ jobradar calendar --help
 
 历史验证：2026-11-02 从 PyPI 全新安装 `2.1.3`，七项兼容检查、MCP九工具与错误恢复、23个品牌及公告分类通过。该版本的GitHub/PyPI产物摘要及72个包内文件与固定标签一致；历史结果不代替新版本验收。
 
-## 渠道与固定源码
+### 历史渠道核验
 
 | 渠道 | 版本与核验范围 | 用途 |
 | :--- | :--- | :--- |
-| PyPI `2.3.10` | 官方索引全新安装，14 项检查、九工具 19 次调用，两个渠道的发行摘要一致 | 本次核验的正式版 |
+| PyPI `2.3.10` | 官方索引全新安装，14 项检查、九工具 19 次调用，两个渠道的发行摘要一致 | 2026-11-26 复测 |
 | PyPI `2.3.4` | 官方普通索引升级、14项检查、九工具16次调用；主页正文及发行摘要一致 | 历史安装记录 |
 | PyPI `2.3.3` | 官方普通索引全新安装、14项兼容检查、九工具16次调用；发行附件实际下载摘要一致 | 已验证历史版本 |
 | PyPI `2.3.2` | 正式索引全新安装、14项兼容检查、九工具16次调用；发行附件实际下载摘要一致 | 已验证历史版本 |
-| PyPI `2.3.1` | 正式索引全新安装、14项兼容检查、九工具16次调用；精简三库真实下载通过 | 最低已验证基线；默认升级正式版 |
+| PyPI `2.3.1` | 正式索引全新安装、14项兼容检查、九工具16次调用；精简三库真实下载通过 | 旧版基础查询兼容基线 |
 | PyPI `2.2.2` | 正式索引无缓存安装、7项CLI检查、九工具16次调用及错误恢复通过 | 历史安装记录 |
 | PyPI `2.2.1` | 正式索引无缓存复装、7项CLI检查、九工具16次调用及错误恢复通过 | 历史安装记录 |
 | PyPI `2.2.0` | 全新安装、7项CLI检查、九工具16次调用及错误恢复通过 | 历史安装记录 |
 | PyPI `2.1.4` | 全新安装、7项CLI检查、九工具与错误恢复通过；统计延迟限制见上文 | 历史安装记录 |
 | PyPI `2.1.3` | 全新安装、7项CLI检查、MCP九工具与错误恢复通过 | 历史安装记录 |
 | PyPI `2.1.2` | 已核实的历史发行包 | 历史安装记录 |
-| PyPI `2.1.1` | 已核验的上一版发行包 | 历史安装记录 |
-| GitHub `v2.3.2` | 已发布源码标签；渠道核验以顶部有日期记录为准 | 固定版本复现 |
-| 固定源码目标 | `v2.3.10`，代码版本 `2.3.10` | 可复现的备用安装；正式安装核验见顶部有日期记录 |
-| `2.0.1` | 历史补丁 | 最新一批缺失JD时可能误拒收合法更新，请升级至2.1.2；失败时旧数据保留 |
+| PyPI `2.1.1` | 已核验的历史发行包 | 历史安装记录 |
+| GitHub `v2.3.2` | 已发布源码标签；核验范围见对应日期记录 | 固定版本复现 |
+| `2.0.1` | 历史补丁 | 最新一批缺失JD时可能误拒收合法更新，请升级至当前版本；失败时旧数据保留 |
 | `2.0.0` / `1.1.1` | 历史发行版 | 不包含本轮全部可靠性修正 |
 
-备用源码安装不要求本机安装 Git。不同源码修订可能使用同一版本号，因此源码安装使用 `--force-reinstall`：
-
-```bash
-pip install --upgrade --force-reinstall "jobsearchradar[mcp] @ https://github.com/lijiaqi-AI-Product-Manager/job_radar/archive/v2.3.10.zip"
-```
-
-[PyPI 官方元数据](https://pypi.org/pypi/jobsearchradar/json)提供索引当前版本。
-安装目标记录于 [install-target.json](install-target.json)，区分当前源码、最低兼容版本与最近正式索引核验。`verified_on`对应`pypi_version_checked`的实际验证日期。后续文档修改不会改变固定提交的内容。
-
-## 安装后检查
-
-`--version` 应不低于已验证兼容基线 `2.3.1`；`search --help` 应正常退出，并列出 `--deadline-before`；
-`calendar --help` 应列出 `--city` 和 `--include-expired`。参数不受支持或帮助报错时，
-先核对终端与 MCP 使用的 Python 环境，再按上述命令升级，不要删除筛选条件。
-
-维护者可用 `scripts/check_installed_cli.py --python <目标环境的 Python>` 执行已安装包的离线兼容检查；
-核对固定源码安装时另加 `--require-pinned-source`。脚本使用临时样本，不访问招聘网站，
-确认导入来自目标环境的已安装包。发布 CI 同样验证构建出的 wheel。
-
-数据另行下载：`jobradar update`。2.3.0优先无损精简正文，默认保留1代，支持`--keep`与`--plain-text`；空间说明见[下载与本地空间](STORAGE.md)。新版在 `JOBRADAR_HOME/snapshots/` 中验证整套三库后切换，
-`doctor` 会显示实际 `data_dir`。快照下载成功不代表全部来源已刷新，需同时查看来源新鲜度。
-
-发布流程与账号配置见 [发布配置](PUBLISHING.md)。
-
-2.3.1增加正文流整体压缩传输，下载后无损重建原有精简库；采集详情可保留未完成进度。下载和空间数据见[存储说明](STORAGE.md)。正式索引核验记录按实际完成的版本保留。
+</details>

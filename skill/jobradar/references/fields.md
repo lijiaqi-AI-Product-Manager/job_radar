@@ -1,9 +1,9 @@
 # 字段说明
 
-所有查询输出都是：
+以下是成功查询的 JSON 字段节选。工具报错时先处理错误，不能据空列表推断岗位不存在。文字和 HTML 是供人阅读的展示格式。
 
 ```json
-{"data_as_of": "2026-10-20T03:00:00Z", "stale": false, "...": "...", "results": [...]}
+{"data_as_of": "2026-10-20T03:00:00Z", "stale": false, "results": []}
 ```
 
 - `data_as_of`：最近一次成功抓取的时间（UTC）。回答时换算成北京时间更友好（+8 小时）。
@@ -11,7 +11,7 @@
 - `snapshot_stale`：只判断全局快照是否超过48小时；为`false`而`stale`为`true`时，应核实陈旧岗位的原始链接，不把重复下载同一快照作为恢复证据。
 - 岗位的 `source_last_ok` / `source_age_hours` / `source_stale`：对应来源最近成功时间、距今小时数及是否过期；`availability` 区分已下架、已到期、旧来源尚未确认及最近观测，不能作为实时可投保证。
 - `last_seen` / `job_age_hours` / `job_stale`：岗位自身最近观测、距今小时数及是否超过48小时。`not_seen_in_latest_success=true`表示最近成功采集中没有再次见到该岗位；`availability=unconfirmed_not_seen`仍保留历史记录，不能直接推定关闭或保证可投。`availability_counts`只汇总返回页；对比时为各家公司返回列表合计，不等于全库分布。
-- `text_observed_at`：详情、对比及全文检索所附正文的实际观测时间；为空时不能从 `last_seen` 补成新读正文。按截止日筛选的岗位优先返回更早的明确截止日；不传日期范围时保持最近发现优先。
+- `text_observed_at`：详情、对比及全文检索所附正文的实际观测时间；为空时不能从 `last_seen` 补成新读正文。指定 `sort_by=recent` 时按 `last_seen` 倒序，`sort_by=deadline` 时明确截止日从近到远、未知在后。
 - `source_enabled`：客户端来源目录中的启用状态，未知为 `null`；`false` 对应 `availability: unconfirmed_disabled`，旧成功记录不能覆盖停用状态。已下架或已到期仍优先显示相应状态。
 - `availability_label` / `source_warnings`：中文状态及历史来源限制；`source_tenant_peers`非空表示配置中同一租户还登记在其他来源下，不能将来源数量直接相加。
 - `frontline_filter`：校招/实习查询的一线岗位标题过滤模式、排除记录数和计数范围；不修改岗位状态，全文检索未复算数量时为`null`。`include_frontline=true`可主动包含，`exclude_categories`按固定职类字段排除；对比的`company_filters`逐公司返回说明。
@@ -56,7 +56,7 @@
 | `cities` | 工作城市（同上） |
 | `apply_url` | 投递入口（官方招聘站） |
 | `jd_status` | `linked`（数据层有 JD）/ `official_page`（有公开 JD 页）/ `blocked`（被挡，只给日历）/ `none` |
-| `hint` | `blocked` 时给用户的引导语，回答时**原样**放在最后一句 |
+| `hint` | `blocked` 时按用户语言说明限制和核实入口 |
 | `source` | `{type, name, url, date}`：官方公众号 / 官网 / 政府平台；第三方日历不采 |
 | `origin` | `manual` 人工从官方渠道整理 / `auto` 由岗位数据自动生成 |
 | `tracks` | 方向（track 级）：`[{direction, roles}]`，roles 是具体岗位名，可能为空 |
@@ -64,6 +64,8 @@
 | `window_status` / `window_counts` | 指定日期下的完整批次日期窗口或未知；汇总的scope=returned仅指返回页，不等于实时可投数量 |
 | `observed_from` / `observed_to` | 仅 `auto` 条目：数据里首次/最近一次看到在招的日期（不是网申起止） |
 | `as_of` | 这条信息人工核实/自动生成的日期 |
+
+## 岗位和搜索结果
 
 | 字段 | 含义 |
 |---|---|
@@ -77,6 +79,8 @@
 | `cities` | 工作城市列表（"北京市-海淀区"归一为"北京"）；来源未提供时，取标题中被分隔符明确隔开的城市名（如"-深圳-""（武汉）"），否则为空 |
 | `category` / `subcategory` | 职类（归一化后）；可能为空，此时以 `title` 判断 |
 | `degree_min` | 最低学历要求；可能为空 |
+| `degree_match` | 使用学历筛选时，`structured` 是结构化最低学历符合，`conflict` 提醒正文有矛盾；均需核对其他资格 |
+| `degree_filter` | 搜索结果外层的学历筛选说明，`returned_conflicts` 仅统计本页冲突项 |
 | `department` | 部门/事业群 |
 | `first_seen` | 数据中第一次观测的时间，不代表企业首次发布时间 |
 | `last_seen` | 来源列表最近一次看到记录的时间；是否可投还需结合截止日与下架状态 |
@@ -97,7 +101,7 @@
 | `ts` | 发现变化的时间 |
 | `diff.fields` | change 时变化的字段名；`["text"]` 表示只有 JD 原文变了 |
 
-注意：下架判定需要岗位在连续 3 次成功抓取中都缺席，所以"下架时间"比实际下架晚 1–3 天。
+注意：下架判定需要岗位在连续 3 次成功抓取中都缺席，实际延迟随成功采集频率变化；`closed_at` 是系统确认时点。
 
 `stats.jobs.jd_observation` 单独报告正文在48小时内的观测数与较早观测数，以及最早/最近的正文观测时间。岗位来源刷新不能替代正文新鲜度；详情应同时查看 `last_seen` 和 `text_observed_at`。
 
@@ -123,7 +127,11 @@
 | 技术 | 算法、芯片/硬件、嵌入式、前端、客户端、测试、数据、运维、安全、后端、软件开发、技术支持 |
 | 设计 | 设计 |
 | 工程制造 | 汽车工程、工艺/设备、质量、机械/电气、生产 |
-| 运营 | 运营 |
+| 科研 | 研究 |
+| 教育培训 | 教师 |
+| 运营 | 内容、运营 |
+| 地产物业 | 物业管理 |
+| 酒店物业 | 酒店运营、工程技工 |
 | 门店零售 | 门店运营 |
 | 市场销售 | 销售、市场 |
 | 职能 | 人力、财务审计、法务、采购供应链、行政 |

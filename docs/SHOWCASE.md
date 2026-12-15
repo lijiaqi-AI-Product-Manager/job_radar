@@ -1,21 +1,22 @@
 # 求职流程演示
 
-流程演示采用真实工具结果节选，说明从求职条件到候选、资格核实和招聘日历的流程。流程画面由仓库脚本排版生成，不是第三方客户端录屏，不代表自然语言任务的端到端实测，也不代表查询耗时。
+## 3.0 求职清单
 
-## 首页双语图
+[界面截图](https://raw.githubusercontent.com/lijiaqi-AI-Product-Manager/job_radar/main/docs/assets/readme/shortlist-3.png)与[操作演示](https://raw.githubusercontent.com/lijiaqi-AI-Product-Manager/job_radar/main/docs/assets/readme/search-3.gif)来自同一份离线网页。快照截至 2026-12-14T10:07:01Z，按北京时间 12 月 15 日查询。演示节奏与查询耗时无关。
 
-中英文README顶部使用两张同尺寸的双语图片：头图说明产品定位，合图紧凑展示四类招聘信息与对话查询流程。网页用图为1983×793的压缩JPEG，通过完整HTTPS地址加载，不进入Python源码包。
+```bash
+jobradar search --cities 苏州 无锡 --exclude-city 上海 --category 财务 --degree 本科 --sort-by deadline --limit 12 --format html --output shortlist.html
+```
 
-| 图片 | 内容 |
-| :--- | :--- |
-| [开场宣传 / Introduction](https://raw.githubusercontent.com/lijiaqi-AI-Product-Manager/job_radar/main/docs/assets/readme/hero-bilingual.jpg) | 给助手添加求职搜索技能，完成首次接入后用自然语言查询 |
-| [机会与路径 / Opportunities and workflow](https://raw.githubusercontent.com/lijiaqi-AI-Product-Manager/job_radar/main/docs/assets/readme/features-bilingual.jpg) | 校招、实习、社招与招聘日历；说出需求、发现机会、核对来源 |
+这次查询匹配 150 个展示分组，导出前 12 组。在浏览器中打开文件，分别收藏两项，选择“已收藏”再点击“对比收藏”。首条来自聚合来源，第二条的来源已暂停采集。比较时先看来源状态，再看期限和学历。清单保留导出当时的信息，重新打开时会清除收藏。
 
-## 素材
+## 早期版本演示
+
+### 2.2 系列素材
 
 | 文件 | 用途 |
 | :--- | :--- |
-| [流程GIF](assets/candidate-demo.gif) | README内直接查看，五个场景、约30秒循环 |
+| [流程GIF](assets/candidate-demo.gif) | 五个场景、约30秒循环 |
 | [横版预览](assets/candidate-preview.png) | 视频封面和静态介绍 |
 | [分享海报](assets/share-poster.jpg) | 1086×1448竖版，适合朋友圈与求职社群；搭配下方配文 |
 | [仓库分享封面](assets/social-preview.png) | 1280×640的社交预览图片 |
@@ -27,7 +28,7 @@
 
 给常用的 AI 助手加了个“找工作”的技能：job_radar。覆盖中国校招、实习、社招和招聘日历，可以按城市、公司和方向查机会，读岗位原文、比较要求、找投递入口。
 
-推荐在支持技能或本地工具的 Agent 工作模式里使用：先把仓库链接发给助手，让它引导接入，之后直接聊需求。WorkBuddy、千问办公可从技能导入开始；Kimi、Claude、ChatGPT 等具体路径见[平台说明](PLATFORMS.md)。
+推荐在支持技能或本地工具的 Agent 工作模式里使用：先把仓库链接发给助手，让它引导接入，之后直接聊需求。WorkBuddy、千问办公可从技能导入开始；其他平台的接入路径见[平台说明](PLATFORMS.md)。
 
 这段时间主要在打磨不显眼但重要的细节：公司别名、城市排除、重复信息、未知届次、过期日期、下载中断保护，以及字段与岗位原文冲突时的提醒。希望让找机会少一些来回翻站，也少一些误解。信息没写清就保留未知，投递前以原站为准。
 

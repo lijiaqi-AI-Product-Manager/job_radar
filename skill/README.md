@@ -6,14 +6,19 @@
 
 在支持技能和本地工具的 Agent 工作模式中发送：
 
-```text
-请帮我接入这个仓库里的 jobradar 求职搜索技能：
-https://github.com/lijiaqi-AI-Product-Manager/job_radar
-先阅读接入说明，检查当前平台是否支持；完成后，帮我找上海的产品实习，列
-出岗位要求、来源链接和已注明的截止日期，没写清的信息单独说明。
-```
+> 请检查能否在这里接入 https://github.com/lijiaqi-AI-Product-Manager/job_radar 的求职技能，按指南准备好后，帮我找上海的产品实习，列三条并附原文链接、截止日和数据时间。
 
 需要界面导入时，从[当前代码 Release](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/latest)下载 `jobradar-skill.zip`，或导入这里的 `jobradar` 文件夹。单独导入技能后，还需让助手按包内步骤准备工具与数据；完整说明见[第一次使用](../docs/GETTING-STARTED.md)和[平台接入](../docs/PLATFORMS.md)。
+
+## 接下来可以这样问
+
+> 换成深圳，仍然找产品实习。按截止日排序，先看本科符合最低学历的，另外告诉我哪些要求没写清楚。
+
+> 用英文给我一个简短列表。第二个岗位每周最少到岗几天？请引用原句。
+
+> 帮我把这次搜索的结果保存成离线网页。
+
+搜索提供中、英、日、韩、西、法、德、俄八种展示语言，保留招聘原文。对话和 MCP 可使用文字摘要。导出网页还需要能执行本地工具并交付文件的环境。
 
 ## 包含什么
 

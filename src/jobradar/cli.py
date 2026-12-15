@@ -52,6 +52,17 @@ def _open(kind: str, required: bool = True):
 
 
 def _emit(args, payload: dict):
+    if getattr(args, "format", "json") != "json" or getattr(args, "output", None):
+        from jobradar.presentation import render_search
+
+        value = (json.dumps(payload, ensure_ascii=False, indent=2) if args.format == "json"
+                 else render_search(payload, args.lang or "zh", args.format))
+        if args.output:
+            with args.output.open("x", encoding="utf-8", newline="\n") as stream:
+                stream.write(value + "\n")
+        else:
+            print(value)
+        return
     if getattr(args, "table", False) and isinstance(payload.get("results"), list):
         rows = payload["results"]
         count = f"返回 {len(rows)}/{payload['total']} 条" if "total" in payload else f"{len(rows)} 条"
@@ -624,15 +635,18 @@ def _company_note(term, info, err=None, quiet=False):
 
 
 def cmd_search(args):
-    text_cm = _open("text", required=False)
-    with _open("jobs") as conn, text_cm as text:
+    if args.table and (args.format != "json" or args.output):
+        raise ValueError("--table 不能与 --format text/html 或 --output 同时使用")
+    if args.output and args.output.exists():
+        raise FileExistsError(args.output)
+    with db("jobs") as conn, db("text", required=False) as text:
         if args.text and text is None:
-            raise SystemExit("全文检索需要 JD 原文库：先运行 `jobradar update`")
+            raise NoData("全文检索需要 JD 原文库：先运行 `jobradar update`")
         meta = {}
         rows = q.search_jobs(conn, company=args.company, category=args.category, city=args.city,
                              recruit_type=args.type, grad_year=args.grad_year, keyword=args.keyword,
                              text=args.text, text_conn=text, include_closed=args.include_closed,
-                             observed_only=args.observed_only,
+                             observed_only=args.observed_only, degree=args.degree, sort_by=args.sort_by,
                              limit=args.limit, contains=args.contains, meta=meta,
                              dedupe=args.dedupe, exclude_store=args.exclude_store,
                              include_frontline=args.include_frontline, exclude_categories=args.exclude_category,
@@ -649,7 +663,7 @@ def cmd_search(args):
             with _open("calendar", required=False) as cal:
                 if cal is not None:
                     cal_hint = q.calendar_hint(cal, args.company)
-        _company_note(args.company, meta.get("company_match"), quiet=bool(cal_hint))
+        _company_note(args.company, meta.get("company_match"), quiet=bool(cal_hint) or args.format != "json")
         if cal_hint:
             payload["calendar"] = cal_hint
             hints = [h for h in hints if "公司名没有唯一确定" not in h]   # 名字是对的，只是没岗位数据
@@ -722,8 +736,43 @@ def cmd_sources(args):
         _emit(args, payload)
 
 
+def _quick_status():
+    """Check that key tables open without scanning or migrating a snapshot."""
+    readable = {}
+    stamp = None
+    for kind, name in DB_FILES.items():
+        readable[kind] = False
+        path = data_dir() / name
+        if not path.is_file():
+            continue
+        try:
+            with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
+                if kind == "jobs":
+                    conn.execute("SELECT id FROM job LIMIT 1").fetchone()
+                    stamp = q.data_as_of(conn)
+                elif kind == "calendar":
+                    conn.execute("SELECT id FROM entry LIMIT 1").fetchone()
+                else:
+                    from jobradar.compact_text import is_compact_text
+
+                    table = "jd_ref" if is_compact_text(conn) else "job_text"
+                    conn.execute(f"SELECT job_id FROM {table} LIMIT 1").fetchone()
+                readable[kind] = True
+        except (OSError, sqlite3.DatabaseError):
+            continue
+    advice = "快速检查只验证关键表可读，完整检查请运行 jobradar doctor"
+    if not all(readable.values()):
+        advice = "部分数据库缺失或不可读，请运行 jobradar update"
+    return {"integrity_checked": False, "readable": readable, "data_as_of": stamp, "advice": advice}
+
+
 def cmd_doctor(args):
     from jobradar.local import storage_usage
+    if getattr(args, "quick", False):
+        if args.verbose or args.robots:
+            raise ValueError("--quick 不能与 --verbose 或 --robots 同时使用")
+        print(json.dumps(_quick_status(), ensure_ascii=False, indent=2))
+        return
     if getattr(args, "robots", False):
         _doctor_robots(args)
         return
@@ -762,7 +811,7 @@ def cmd_doctor(args):
         for key, label in (("publish_at", "发布日期"), ("apply_end", "截止日")):
             rate = (out["fields"] or {}).get(key)
             if rate is not None and rate < 0.25:
-                advice.append(f"{label}覆盖只有 {rate:.0%}：多数来源不提供，按时间排序时结果会偏少")
+                advice.append(f"{label}覆盖只有 {rate:.0%}，按日期范围筛选时未注明日期的岗位不会命中")
         out["advice"] = "；".join(advice) or "ok"
     else:
         out["advice"] = "运行 `jobradar update`"
@@ -943,6 +992,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--force", action="store_true", help="忽略增量比对，强制重新下载全部数据")
 
     sp = add("search", cmd_search, "搜索在招岗位")
+    sp.add_argument("--degree", choices=["大专", "本科", "硕士", "博士"], help="按求职者学历初筛，资格以原文为准")
+    sp.add_argument("--sort-by", choices=["deadline", "recent"], help="截止日优先（未知在后）或最近观测优先")
+    sp.add_argument("--format", choices=["json", "text", "html"], default="json", help="结构化数据、文字清单或离线网页")
+    sp.add_argument("--lang", choices=["zh", "en", "ja", "ko", "es", "fr", "de", "ru"], help="文字和网页的显示语言，保留招聘方原文")
+    sp.add_argument("--output", type=Path, help="保存到新的 UTF-8 文件，不覆盖已有文件")
     sp.add_argument("--company", help="公司名（支持简称映射；只差一个字的前缀延伸不猜，如 京东≠京东方）")
     sp.add_argument("--contains", action="store_true", help="--company 按子串匹配（会命中多家，如 --company 中国）")
     sp.add_argument("--dedupe", action=argparse.BooleanOptionalAction, default=True,
@@ -1019,6 +1073,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--problems", action="store_true", help="只看上次未成功或已过期的源")
     sp.add_argument("--summary", action="store_true", help="计数与影响岗位最多的10个异常来源")
     sp = add("doctor", cmd_doctor, "检查本地数据是否存在、是否过期")
+    sp.add_argument("--quick", action="store_true", help="只读检查三库关键表和快照时间，跳过耗时的完整扫描")
     sp.add_argument("--verbose", action="store_true", help="展开全部来源的新鲜度明细；默认最多10个")
     sp.add_argument("--robots", action="store_true",
                     help="逐个源检查 robots.txt 是否允许抓它的列表页（抓新站前必跑）")
@@ -1087,20 +1142,29 @@ def main(argv=None):
     _ensure_utf8_streams()
     _configure_stdio()
     args = build_parser().parse_args(argv)
+    def localized(code, message):
+        if getattr(args, "lang", None):
+            from jobradar.presentation import render_error
+
+            return render_error(code, args.lang)
+        return message
+
     try:
         with snapshot() if args.cmd not in {"update", "crawl", "calendar-build"} else nullcontext():
             args.fn(args)
     except NoData as e:
-        raise SystemExit(str(e)) from None
+        raise SystemExit(localized("no_data", str(e))) from None
+    except FileExistsError as e:
+        raise SystemExit(localized("io", "文件已存在，请更换路径") + f" ({e.filename or e})") from None
     except OSError as e:
-        raise SystemExit(f"本地文件操作失败（{type(e).__name__}）；既有快照保持可用，请检查空间和权限") from None
+        raise SystemExit(localized("io", f"本地文件操作失败（{type(e).__name__}）；既有快照保持可用，请检查空间和权限")) from None
     except sqlite3.DatabaseError as e:
         # 兜底：local.open_db 之外的路径（写库、只读库、锁库）漏出来的 sqlite 错误
         # 也不能让用户对着 traceback 发愣。
-        raise SystemExit(f"本地数据读取失败（{e}）。先运行 `jobradar doctor`；"
-                         "若提示损坏，用 `jobradar update --force` 重新下载。") from None
+        raise SystemExit(localized("database", f"本地数据读取失败（{e}）。先运行 `jobradar doctor`；"
+                         "若提示损坏，用 `jobradar update --force` 重新下载。")) from None
     except ValueError as e:
-        raise SystemExit(f"参数或数据无效：{e}") from None
+        raise SystemExit(localized("invalid", f"参数或数据无效：{e}")) from None
 
 
 if __name__ == "__main__":

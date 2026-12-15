@@ -17,13 +17,24 @@
 ```bash
 python -m pip install --upgrade "jobsearchradar[mcp]"
 jobradar --version
+jobradar search --help
 jobradar update
 jobradar doctor
 ```
 
+搜索帮助应列出 `--degree`、`--sort-by`、`--lang`、`--format` 和 `--output`。如果终端已升级但服务仍缺参数，核对客户端实际运行的程序路径并重启该连接。
+
 首次更新下载岗位、JD 正文和日历三库，体积随快照变化，检查足够的下载和解压空间。默认使用 GitHub；镜像当前状态见[安装渠道](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/DISTRIBUTION.md)。已有有效数据时，下载失败保留旧快照，但需说明旧数据时间。
 
 有执行能力时由助手运行，再用自然语言解释结果。没有该能力时如实说明并提供兼容客户端的接入路径。
+
+## 连接不顺时
+
+- 客户端找不到工具，先核对运行环境和可执行文件路径。仅支持远程 URL 的客户端需要换到能运行本地工具的模式。
+- 数据缺失，先完成一次下载。已有数据且更新失败时，说明保留的数据时间，经确认可继续查询旧数据，不能声称已刷新。
+- 搜索参数不识别，先核对版本及工具声明；不可直接移除用户的硬条件。
+- 输出文件已存在，选择新的文件名，保留原件。导出失败不表示检索无匹配。
+- 操作耗时较长时，只报告已开始或已完成的步骤。不能虚构进度百分比、预计秒数、下载成功或后台任务。
 
 ## 两种查询入口任选其一
 

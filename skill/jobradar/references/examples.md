@@ -1,4 +1,43 @@
-# 示例
+# 从提问到交付
+
+## “本科，先看快截止的上海实习，给我一页英文清单”
+
+先调用 `search_jobs` 读取结构化字段。MCP 参数示例：
+
+```json
+{"city":"上海","recruit_type":"intern","degree":"本科","sort_by":"deadline","lang":"en","limit":10}
+```
+
+不带学历再查询一次，区分原筛选和补查。查看候选详情，单列资格矛盾、没写截止日期或需要回原站核实的记录。只返回文字时，可直接使用以下命令的摘要：
+
+```bash
+jobradar search --city 上海 --type intern --degree 本科 --sort-by deadline --lang en --format text --limit 10
+```
+
+用户明确需要网页且平台支持本地执行和交付文件时，用相同条件导出。文件只包含本次搜索返回的候选，另行补查的岗位不会自动加入。确认文件生成且用户能访问后再给链接。若文件名已存在就另选新名称。
+
+```bash
+jobradar search --city 上海 --type intern --degree 本科 --sort-by deadline --lang en --format html --limit 10 --output shortlist.html
+```
+
+## 同一意图的八种表达
+
+以下都表示“保留其他条件，换到深圳，按最近观测排序”。对应 `city=深圳`、`sort_by=recent`，替换旧城市，不能推断为仅看最近发布的岗位。
+
+| 语言 | 提问 |
+|---|---|
+| zh | 其他条件不变，换成深圳，最近看到的排前面。 |
+| en | Keep the other filters, switch to Shenzhen and show the most recently observed listings first. |
+| ja | 他の条件はそのままで、勤務地を深圳に変え、最近確認した順に並べてください。 |
+| ko | 다른 조건은 유지하고 선전으로 바꿔서 최근 확인된 순으로 보여 주세요. |
+| es | Mantén los demás filtros, cambia a Shenzhen y ordena por última observación. |
+| fr | Garde les autres critères, passe à Shenzhen et affiche les annonces les plus récemment observées en premier. |
+| de | Behalte die anderen Filter bei, wechsle nach Shenzhen und zeige die zuletzt gesehenen Stellen zuerst. |
+| ru | Сохрани остальные фильтры, смени город на Шэньчжэнь и покажи сначала вакансии, которые видели в источнике последними. |
+
+## “一周最多三天，只能做两个月”
+
+仅将原文明示能满足两个条件的岗位列入已核实组。“每周至少四天”明确不符；“三天优先”不能当作硬性最低要求；“实习至少三个月”与两个月冲突。没写出勤或时长时指出缺哪一项，不拿它凑足推荐数。
 
 ## "腾讯这周新开了什么岗？"
 

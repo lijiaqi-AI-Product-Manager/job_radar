@@ -1,79 +1,72 @@
-![job_radar](docs/assets/hero-en.svg)
+![Job Radar 중국 채용 검색](https://raw.githubusercontent.com/lijiaqi-AI-Product-Manager/job_radar/main/docs/assets/readme/radar-3.png)
 
-[![Release](https://img.shields.io/github/v/release/lijiaqi-AI-Product-Manager/job_radar?cacheSeconds=300&color=58bfa5)](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/latest) [![PyPI](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fpypi.org%2Fpypi%2Fjobsearchradar%2Fjson&query=%24.info.version&label=PyPI&prefix=v&color=58bfa5&cacheSeconds=300)](https://pypi.org/project/jobsearchradar/) [![CI](https://github.com/lijiaqi-AI-Product-Manager/job_radar/actions/workflows/ci.yml/badge.svg)](https://github.com/lijiaqi-AI-Product-Manager/job_radar/actions/workflows/ci.yml) [![Python](https://img.shields.io/badge/python-3.11%2B-7bb7ff)](pyproject.toml) [![MIT](https://img.shields.io/badge/license-MIT-7bb7ff)](LICENSE)
+<p align="center">
+  <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/latest"><img src="https://img.shields.io/github/v/release/lijiaqi-AI-Product-Manager/job_radar?cacheSeconds=300&color=58bfa5" alt="Latest release"></a>
+  <a href="https://pypi.org/project/jobsearchradar/"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fpypi.org%2Fpypi%2Fjobsearchradar%2Fjson&query=%24.info.version&label=PyPI&prefix=v&color=58bfa5&cacheSeconds=300" alt="PyPI"></a>
+  <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/actions/workflows/ci.yml"><img src="https://github.com/lijiaqi-AI-Product-Manager/job_radar/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/pyproject.toml"><img src="https://img.shields.io/badge/python-3.11%2B-7bb7ff" alt="Python 3.11+"></a>
+  <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-7bb7ff" alt="MIT license"></a>
+</p>
 
-[简体中文](README.md) · [English](README.en.md) · 한국어
+<p align="center">
+  <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.md">简体中文</a> · <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.en.md">English</a> · <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.ja.md">日本語</a> · 한국어 · <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.es.md">Español</a> · <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.fr.md">Français</a> · <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.de.md">Deutsch</a> · <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.ru.md">Русский</a>
+</p>
 
-**평소 쓰는 AI 도우미에 구직 검색 스킬을 더하세요.**
+# 평소 쓰는 비서에게 중국 일자리를 물어보세요
 
-원하는 도시, 직무와 조건을 말하면 중국 신입·인턴·경력 채용과 채용 일정을 조회하고 요구 사항과 원문 링크를 정리합니다. 스킬이나 로컬 도구를 사용할 수 있는 Agent 모드를 권장합니다.
+희망 도시, 직무, 꼭 필요한 조건을 말해 주세요. Job Radar는 내 기기에서 중국 신입·인턴·경력 채용과 지원 일정을 검색하고 원문 링크를 제공합니다.
 
-## 빠른 시작
+## 처음 연결하기
 
-호환되는 도우미에게 아래 요청을 보내세요. 처음에는 플랫폼 안내에 따라 연결하고, 이후에는 대화로 검색합니다.
+스킬 또는 MCP로 로컬 도구를 실행하는 비서를 선택하세요. 일반 웹 채팅이나 원격 URL만 지원하는 연결로는 로컬 도구를 바로 실행할 수 없습니다.
 
-```text
-이 저장소의 jobradar 구직 검색 스킬을 연결해 주세요. 현재 환경이 지원
-하는지 먼저 확인하고, 연결 후 상하이의 제품 관련 인턴을 찾아 요구 사항
-, 원문 링크와 명시된 마감일을 알려 주세요. 알 수 없는 정보는 따로 표시
-해 주세요.
-https://github.com/lijiaqi-AI-Product-Manager/job_radar
-```
+> https://github.com/lijiaqi-AI-Product-Manager/job_radar 의 구직 스킬을 여기서 쓸 수 있는지 확인하고 안내에 따라 설정한 뒤 상하이의 프로덕트 기획 인턴 공고 세 건을 원문 링크, 마감일, 데이터 기준 시각과 함께 보여줘.
 
-파일이 필요하면 Release의 jobradar-skill.zip을 스킬 화면에서 가져오세요. 가져온 뒤에도 검색 도구와 데이터 준비가 필요합니다. 일반 웹 채팅이 로컬 도구를 실행할 수 있다고 가정하지 마세요.
+파일을 요청하면 [최신 릴리스](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/latest)에서 **jobradar-skill.zip** 을 받으세요. 처음에는 검색 도구 설치와 데이터 다운로드가 별도로 필요합니다. 이력서를 올릴 필요가 없으며 자동으로 지원하지 않습니다.
 
-[Platform routes / 平台接入](docs/PLATFORMS.md) · [Skill download](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/latest)
+[지원 환경](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/PLATFORMS.md) · [시작 안내](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/GETTING-STARTED.md) · [다운로드와 저장 공간](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/STORAGE.md)
+
+## 이렇게 이어서 물어보세요
+
+> 2027년 학사 졸업 예정이야. 쑤저우나 우시에서 재무 신입 채용을 찾아줘. 상하이도 근무지에 포함된 공고는 빼고 마감이 가까운 순으로 정리해 줘. 졸업 연도가 없는 공고는 따로 보여줘.
+
+> 최근 이틀 동안 확인된 공고만 남겨줘. 두 번째 공고의 전공 요건을 원문과 링크로 보여줘.
+
+앞서 보여 준 공고의 ID로 다시 확인합니다. 명시되지 않은 조건은 미확인으로 남기고, 마감일이 명시된 공고는 베이징 시간으로 그날이 지나면 기본 검색에서 제외합니다.
+
+아래는 졸업 연도나 채용 유형을 제한하지 않고 처음 12개 그룹을 내보낸 별도의 예입니다. 예시는 쑤저우와 우시의 재무 공고에서 상하이를 제외하고 학사 조건을 적용해 마감일순으로 정렬한 화면입니다. 두 공고를 저장하면 나란히 비교할 수 있습니다. 페이지를 닫으면 선택이 사라집니다.
+
+![재무 공고 두 건을 저장해 비교하는 예시로 실제 처리 속도와 다릅니다](https://raw.githubusercontent.com/lijiaqi-AI-Product-Manager/job_radar/main/docs/assets/readme/search-3.gif)
+
+## 후보 비교하기
+
+| 궁금한 점 | 확인 방법 |
+| :--- | :--- |
+| 학사도 지원할 수 있나요? | 최소 학력으로 검색한 뒤 학력 조건을 빼고 다시 검색해 보세요. 누락되거나 상충하는 조건은 원문에서 확인하세요. |
+| 무엇부터 볼까요? | 마감일순에서는 날짜가 없는 공고가 마지막에 나옵니다. 최근 확인순으로도 볼 수 있습니다. 확인일과 게시일은 다를 수 있습니다. |
+| 주 3일 재택이 될까요? | 원문 인용을 요청해 필수, 우대, 미기재를 구분하세요. 단어만으로 판단하기는 어렵습니다. |
+| 어디에서 지원하나요? | 학교 공지 한 건에 여러 직무가 포함될 수 있습니다. 목록에서는 직무명으로 찾아 회사의 채용 페이지를 확인하세요. |
+
+## 텍스트 요약과 오프라인 웹페이지
+
+요약을 읽거나 내 브라우저에서 목록을 여세요. 화면 언어는 8개이며 공고 원문은 유지됩니다. 내보낸 뒤 바뀐 정보는 다시 검색해 확인하세요.
+
+![로컬 브라우저의 공고 목록](https://raw.githubusercontent.com/lijiaqi-AI-Product-Manager/job_radar/main/docs/assets/readme/shortlist-3.png)
 
 <details>
-<summary><strong>수동 설정 (설정 담당자 또는 도우미용)</strong></summary>
+<summary><strong>직접 설치 및 로컬 MCP 설정</strong></summary>
 
-PyPI 패키지 이름은 `jobsearchradar`, 설치 후 명령은 `jobradar`입니다. Python 3.11+가 필요하며 Windows / macOS / Linux를 지원합니다.
+Python 3.11+ · Windows · macOS · Linux
 
 ```bash
-pip install --upgrade "jobsearchradar"
+python -m pip install --upgrade "jobsearchradar[mcp]"
 jobradar update
-jobradar search --company 复星医药 --type campus --grad-year 2027 --table
-```
-
-</details>
-
-![job_radar demo](docs/assets/demo-en.gif)
-
-<sub>애니메이션은 실제 조회 결과의 일부입니다. 재생 시간은 검색 속도를 나타내지 않습니다. 최신 상태와 마감일은 원본 채용 페이지에서 확인하세요.</sub>
-
-## 검색 예시
-
-```bash
-jobradar search --text "PyTorch 大模型" --type campus --limit 3 --table
-jobradar search --city 上海 --category 算法 --type intern --dedupe --table
-jobradar calendar --group 阿里巴巴 --grad-year 2027 --table
-jobradar diff --days 7 --types open --table
 jobradar doctor
 ```
 
-`--table` → table · default → JSON · `JOBRADAR_HOME` → data directory
+처음 업데이트할 때 공고, 본문, 일정을 받습니다. 경로를 바꾸려면 터미널과 클라이언트에 같은 `JOBRADAR_HOME` 을 지정하세요. 스킬과 로컬 MCP 중 하나만 선택하면 됩니다.
 
-## 데이터와 커버리지
-
-2026-11-26 · [Methodology / 统计口径](docs/COVERAGE.md)
-
-| 지표 | 값 |
-| :--- | ---: |
-| 활성 소스 | 2,202 |
-| 설정된 기업 | 2,168 |
-| 어댑터 | 27 |
-| 고정 대상 기업의 설정 커버리지 | 916 / 1,655 · 55.35% |
-
-2026-11-26 UTC 검증 스냅샷에는 총 363,217건, 모집 중 315,373건의 기록이 있습니다. 모집 중 기록의 JD 본문 커버리지는 97.6%입니다. 소스 설정이 있다고 오늘 채용 중이라는 뜻은 아닙니다. 집계 사이트의 채용 안내 하나에 여러 직무가 포함될 수 있습니다.
-
-[Latest data release](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest) · `jobradar stats`
-
-## MCP 연결
-
-```bash
-pip install --upgrade "jobsearchradar[mcp]"
-jobradar update
-```
+다음 stdio 서비스를 추가하세요. 필요하면 실행 파일의 절대 경로를 지정하세요. 검색, 상세, 변동, 직종별 신규 공고, 회사 비교, 추세, 데이터 상태, 일정, 통계의 9가지 도구가 있습니다.
 
 ```json
 {
@@ -85,15 +78,61 @@ jobradar update
 }
 ```
 
-stdio 서비스로 `jobradar-mcp`를 등록하세요. 검색, 상세, 변경, 비교, 추이, 일정 등 9개 도구를 제공합니다. 데이터 경로를 바꿨다면 서비스의 `env`에 `JOBRADAR_HOME`을 전달하세요.
+</details>
 
-## 문서와 기여
+<details>
+<summary><strong>명령 예시와 내보내기</strong></summary>
 
-공개 소스 추가, 날짜 수정, 재현 가능한 오류 보고, 번역을 환영합니다. 도움이 되었다면 Star와 공유로 다른 구직자에게 알려주세요.
+기본 형식은 JSON입니다. 아래는 텍스트와 웹페이지 예시입니다. 파일이 이미 있으면 다른 이름을 사용하세요. `--lang` 으로 화면 언어를 고릅니다. 필요하면 검색어를 중국어로 바꿔 달라고 요청하세요.
 
-[English guide](README.en.md) · [文档 / Docs](docs/README.md) · [FAQ](docs/FAQ.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+`zh` · `en` · `ja` · `ko` · `es` · `fr` · `de` · `ru`
 
-코드는 MIT 라이선스입니다. 제3자 채용 콘텐츠의 권리는 원 권리자에게 있으며, 코드 라이선스가 해당 콘텐츠에 추가 권한을 부여하지는 않습니다.
+```bash
+jobradar search --cities 苏州 无锡 --exclude-city 上海 --category 财务 --degree 本科 --sort-by deadline --format text --lang ko
+jobradar search --cities 苏州 无锡 --exclude-city 上海 --category 财务 --degree 本科 --sort-by deadline --limit 12 --format html --lang ko --output shortlist.html
+```
+
+**CLI · JSON · SQLite**
+
+```bash
+jobradar search --city 上海 --type intern --sort-by recent --limit 5
+jobradar search --company 复星医药 --type campus --grad-year 2027 --limit 3 --table
+jobradar search --text "PyTorch 大模型" --type campus --limit 3 --table
+jobradar search --city 上海 --category 算法 --type intern --dedupe --table
+jobradar search --cities 苏州 无锡 --exclude-city 上海 --category 财务 --table
+jobradar calendar --group 阿里巴巴 --grad-year 2027 --table
+jobradar diff --days 7 --types open --table
+jobradar diff --days 7 --by category --company 腾讯
+jobradar trends 美团 --step-days 7
+```
+
+`jobradar show <job_id>` · `jobradar --help` · `jobradar update --prepare-index`
+
+</details>
+
+## 데이터와 범위
+
+| 기준 시각 | 전체 공고 기록 | 기본 표시 | 본문 보유율 | 일정 | 직접 정리한 일정 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `2026-12-14T10:07:01Z` | 376,312 | 304,909 | 97.5% | 5,617 | 2,081 |
+
+| 활성 출처 | 등록 회사 | 어댑터 | 대상 기업 중 등록 비율 | 공식 / 취합 |
+| :--- | :--- | :--- | :--- | :--- |
+| 2,202 | 2,168 | 27 | 916 / 1,655 · 55.35% | 597 / 319 |
+
+기본 표시 건수는 베이징 시간으로 2026-12-15 기준입니다. 등록된 회사가 모두 채용 중인 것은 아닙니다. 매일 수집하지만 출처마다 갱신 시각이 다릅니다. 수집 실패 시 기존 기록을 보존하므로 다시 확인되지 않은 공고는 원문을 확인하세요.
+
+[최신 데이터](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest) · [집계 방식](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/COVERAGE.md) · [배포 경로](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/DISTRIBUTION.md) · `jobradar stats`
+
+## 안내 및 기여
+
+[스킬 사용법](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/SKILL.md) · [개인 조건](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/CANDIDATE-SEARCH.md) · [필드](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/fields.md) · [문제 해결](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/INSTALLATION.md) · [출시 점검](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/RELEASE.md) · [데모 설명](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/SHOWCASE.md)
+
+[문서](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/README.md) · [자주 묻는 질문](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/FAQ.md) · [변경 이력](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/CHANGELOG.md) · [기여](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/CONTRIBUTING.md) · [개발](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/DEVELOPMENT.md) · [로드맵](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/ROADMAP.md) · [문제 신고](https://github.com/lijiaqi-AI-Product-Manager/job_radar/issues/new/choose)
+
+코드에는 [MIT](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/LICENSE) 라이선스가 적용됩니다. 공고 내용의 권리는 원권리자에게 있습니다. 링크 오류를 신고할 때 데이터 시각, 원문 URL, 재현 단계를 알려 주세요.
+
+[수집 원칙](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/COMPLIANCE.md) · [데이터 사용](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/DATA-LICENSE.md)
 
 <!-- project-growth:start -->
 
