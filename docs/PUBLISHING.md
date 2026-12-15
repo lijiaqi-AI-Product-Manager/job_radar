@@ -8,6 +8,18 @@
 
 ## 当前渠道状态
 
+2026-12-15 发布 [GitHub 3.0.0](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/v3.0.0) 和 [PyPI 3.0.0](https://pypi.org/project/jobsearchradar/3.0.0/)。两个版本徽章均显示 3.0.0，PyPI 正文与主分支 README 一致。宣传图、演示动画与清单截图均已从公开地址取回并核对内容。
+
+| 文件 | 校验渠道 | SHA-256 |
+| --- | --- | --- |
+| jobsearchradar-3.0.0-py3-none-any.whl | GitHub、PyPI | `9d65147dbfdf3491751933eda31b6b9cf49f306eac6f8a755b9fc8145585819c` |
+| jobsearchradar-3.0.0.tar.gz | GitHub、PyPI | `90cc321591f67b38d19cec53080b0bed6863950b1d697915fddf4a0bbe95088c` |
+| jobradar-skill.zip | GitHub | `ad4e39a93825b931030b41193926021eaa98b045df81087b266444da1da60a2f` |
+
+详情见[安装核验](INSTALLATION.md)和[查询对照](../evals/results/2026-12-15.md)。
+
+## 历史渠道记录
+
 2026-11-26 发布 2.3.10。PyPI 首页正文与 GitHub 主分支 README 一致，两枚公开版本徽章均显示 2.3.10。分别从两个渠道下载的 wheel 和源码包各自 SHA-256 一致，独立技能包与 GitHub 公布的 SHA-256 一致。[GitHub 发行](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/v2.3.10) · [PyPI 发行](https://pypi.org/project/jobsearchradar/2.3.10/)
 
 2026-11-26 已核对 2.3.9 的 GitHub 和 PyPI 首页、版本徽章、发行文件摘要与安装后代码。[GitHub 发行](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/v2.3.9) · [PyPI 发行](https://pypi.org/project/jobsearchradar/2.3.9/)
