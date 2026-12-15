@@ -1,8 +1,44 @@
 # 按个人条件查找机会
 
-问“只给我最近还能查到的机会”，搜索会按最近一次成功采集筛选。MCP 使用 `observed_only=true`，命令行使用 `--observed-only`。每条结果都来自启用的来源，且在过去 48 小时内实际出现。打开原始投递页可以进一步确认当前状态。
+先说清硬性条件，再说明排序偏好。接入后可以这样问。
 
-接入MCP或skill后直接提出求职需求。工具返回的是候选与证据；是否满足资格、当前能否投递仍需核实原文。
+> 我本科毕业，想在苏州或无锡做财务，上海不考虑。先看快截止的。没写学历、学历要求有矛盾的请另外列出来。
+
+对应的 MCP `search_jobs` 参数如下，下面是按已知学历初筛的第一步。
+
+```json
+{"cities":["苏州","无锡"],"exclude_cities":["上海"],"category":"财务","degree":"本科","sort_by":"deadline","lang":"zh"}
+```
+
+## 学历和资格
+
+`degree` 填求职者学历，可选大专、本科、硕士、博士。初筛只保留已知最低学历不高于所选学历的岗位。最低学历为空时会漏掉，字段比正文写得更高时也可能漏掉。请保留其他条件，去掉 `degree` 再查一次，核对岗位原文并把补查的结果单列。
+
+- `degree_match=structured` 表示最低学历字段符合。是否满足专业、经验、在校身份等条件仍需核实。
+- `degree_match=conflict` 表示学历证据存在冲突。请展开详情，对照原文和正文观测时间。
+- `degree_filter.returned_conflicts` 只统计本页，不代表全库或全部匹配结果。
+
+## 先看哪一条
+
+| 你的需求 | MCP 搜索参数 | 含义 |
+| :--- | :--- | :--- |
+| 快截止的优先 | `sort_by="deadline"` | 按明确截止日从近到远，日期未知的放最后 |
+| 最近见过的优先 | `sort_by="recent"` | 按岗位最近观测时间 `last_seen` 倒序，不等于企业发布日 |
+| 只看最近确认的记录 | `observed_only=true` | 要求在启用来源过去 48 小时内最近一次成功采集中出现 |
+| 截止日必须在指定范围内 | `deadline_after`、`deadline_before` | 只保留日期已知且在有效范围内的岗位 |
+
+排序只改变次序。需要限定日期时请同时指定筛选条件。即使最近见过，投递前也要打开原始招聘页确认。
+
+## 文字、网页和原始数据
+
+`search_jobs` 使用 `lang` 可附加文字摘要。下列终端示例分别显示中文摘要和保存英文界面的网页清单。用新文件名导出，避免覆盖已有清单。
+
+```bash
+jobradar search --cities 苏州 无锡 --exclude-city 上海 --category 财务 --degree 本科 --sort-by deadline --format text --lang zh
+jobradar search --city 上海 --type intern --sort-by recent --format html --lang en --output shortlist.html
+```
+
+显示语言可选 `zh`、`en`、`ja`、`ko`、`es`、`fr`、`de` 和 `ru`。职位原文保持原语言。查询默认返回 JSON，网页只包含导出的那一页候选，不会自动同步。若要逐项核实资格，请查询单岗详情。
 
 ## 城市与排除条件
 

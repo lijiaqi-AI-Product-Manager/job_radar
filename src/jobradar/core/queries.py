@@ -12,13 +12,14 @@ import unicodedata
 from collections import Counter, defaultdict
 from contextlib import closing
 from datetime import date, timedelta
+from functools import lru_cache
 from itertools import combinations
 from typing import NamedTuple
 
 from jobradar.aliases import match_names
 from jobradar.compact_text import empty_body_ids, is_compact_text
 from jobradar.normalize import CATEGORY_ALIASES as _CATEGORY_ALIASES
-from jobradar.normalize import category_labels
+from jobradar.normalize import DEGREES, category_labels, normalize_degree
 from jobradar.store.migrate import ensure_search_index
 from jobradar.timeutil import now_ts, parse_ts, shanghai_date
 
@@ -38,6 +39,13 @@ _FRONTLINE_TITLE = re.compile(
 
 def _frontline_title(title):
     return int(bool(title and _FRONTLINE_TITLE.search(title) and not _PROFESSIONAL_TITLE.search(title)))
+
+
+@lru_cache(maxsize=4096)
+def _city_set(raw):
+    """同一城市组合在不同岗位中重复出现，按原始内容复用规范化结果。"""
+    return json.dumps(sorted(set(json.loads(raw))), ensure_ascii=False, separators=(",", ":"))
+
 
 EVENT_TYPES = frozenset({"open", "close", "change", "reopen"})
 
@@ -294,22 +302,18 @@ def _jd_ids(text_conn, term: str, candidate_ids=None) -> list[str]:
         "OR requirements LIKE ? ESCAPE '\\'", (_like(term), _like(term)))]
 
 
-def _snippet(text_conn, job_id: str, terms: list[str], width: int = 40) -> tuple[str | None, str | None]:
-    """返回正文命中片段和正文自身的观测时间；仅标题命中时片段为空。"""
-    row = text_conn.execute("SELECT description, requirements, fetched_at FROM job_text WHERE job_id=?", (job_id,)).fetchone()
-    if row is None:
-        return None, None
-    body = "\n".join(x for x in (row["description"], row["requirements"]) if x)
+def _snippet(body: str, terms: list[str], width: int = 40) -> str | None:
+    """只在已读取的正文中找片段。仅标题命中时片段为空。"""
     low = body.lower()
     for t in terms:
         i = low.find(t.lower())
         if i >= 0:
-            return body[max(0, i - width):i + len(t) + width].replace("\n", " "), row["fetched_at"]
-    return None, row["fetched_at"]
+            return body[max(0, i - width):i + len(t) + width].replace("\n", " ")
+    return None
 
 
 def _qualification_evidence(row, description, requirements, observed_at):
-    from jobradar.normalize import degree_min_from_jd, normalize_degree
+    from jobradar.normalize import degree_min_from_jd
 
     body = "\n".join(x for x in (description, requirements) if x)
     jd_degree = degree_min_from_jd(body)
@@ -330,16 +334,24 @@ def _qualification_evidence(row, description, requirements, observed_at):
     row["field_warnings"] = warnings
 
 
-def _annotate_qualifications(text_conn, rows):
-    if text_conn is None or not rows:
+def _annotate_qualifications(text_conn, rows, *, terms, with_text):
+    if not rows or (text_conn is None and not with_text):
         return
     texts = {r["job_id"]: r for r in text_conn.execute(
         "SELECT job_id,description,requirements,fetched_at FROM job_text "
-        "WHERE job_id IN (SELECT value FROM json_each(?))", (json.dumps([r["id"] for r in rows]),))}
+        "WHERE job_id IN (SELECT value FROM json_each(?))", (json.dumps([r["id"] for r in rows]),))} if text_conn is not None else {}
     for row in rows:
         t = texts.get(row["id"])
-        _qualification_evidence(row, t["description"] if t else None,
-                                t["requirements"] if t else None, t["fetched_at"] if t else None)
+        description = t["description"] if t else None
+        requirements = t["requirements"] if t else None
+        stamp = t["fetched_at"] if t else None
+        _qualification_evidence(row, description, requirements, stamp)
+        if terms:
+            row["match"] = _snippet("\n".join(x for x in (description, requirements) if x), terms)
+        if with_text:
+            row.update(description=description, requirements=requirements)
+        if terms or with_text:
+            row["text_observed_at"] = stamp
 
 
 class CompanyMatch(NamedTuple):
@@ -427,13 +439,15 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
                 deadline_after=None, cities=None, exclude_cities=None,
                 exclude_keywords=None, exclude_companies=None,
                 include_unknown_grad_year=False, include_frontline=False,
-                exclude_categories=None, observed_only=False) -> list[dict]:
+                exclude_categories=None, observed_only=False, degree=None, sort_by=None,
+                _with_text=False) -> list[dict]:
     """keyword 只匹配标题；text 为全文检索：空格分隔的每个词都须出现在标题或 JD 原文中（需要 text_conn）。
 
     meta 传入 dict 时写入 `company_match`（命中方式/候选），供 CLI/MCP 回显"这是猜的还是确定的"。
     dedupe=True 时把「同公司+同标题+同城市」的多条 req 折叠成一条，并给出 `variants`（原条数）。
     校招和实习查询默认过滤明确的一线门店、房产经纪标题，include_frontline=True可主动包含。
     exclude_store=True可对其他类型主动过滤；exclude_categories按固定职类及其已登记旧值排除。
+    degree 按求职者学历初筛已标注最低要求，正文冲突须另行核实。recent 按最近观测，deadline 按截止日。
     """
     where, args, predicates = [], [], []
     def add(clause, *values, field=None):
@@ -442,6 +456,10 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         predicates.append((clause, values, field))
 
     positive(limit)
+    if degree is not None and degree not in DEGREES:
+        raise ValueError("degree 必须是求职者的学历，可选大专、本科、硕士、博士")
+    if sort_by is not None and sort_by not in ("deadline", "recent"):
+        raise ValueError("sort_by 请选择 deadline（截止日优先）或 recent（最近观测优先）")
     if type(observed_only) is not bool:
         raise ValueError("observed_only 必须为布尔值")
     if observed_only and include_closed:
@@ -477,8 +495,11 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         meta.update(total=0, returned=0, truncated=False, empty_reason=None)
         # 调用方可复用同一个字典，上一轮筛选信息不能泄漏到下一轮。
         for key in ("company_match", "company_coverage", "category_match", "filter_coverage", "hints",
-                    "excluded_company_matches", "text_match_semantics", "excluded_category_matches", "frontline_filter"):
+                    "excluded_company_matches", "text_match_semantics", "excluded_category_matches", "frontline_filter",
+                    "degree_filter", "sort_by"):
             meta.pop(key, None)
+        if sort_by:
+            meta["sort_by"] = sort_by
     if not include_closed:
         add("j.closed_at IS NULL")
         # 快照可能早于今天：明示截止日一过就从当前岗位中隐藏，无需等该源再次成功抓取。
@@ -548,6 +569,11 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
             grad_year, field="grad_year")
     if keyword:
         add("j.title LIKE ? ESCAPE '\\'", _like(keyword))
+    if degree:
+        conn.create_function("jobradar_degree", 1, normalize_degree, deterministic=True)
+        accepted = DEGREES[:DEGREES.index(degree) + 1]
+        add("jobradar_degree(j.degree_min) IN (SELECT value FROM json_each(?))",
+            json.dumps(accepted), field="degree_min")
     # 截止日筛选：只有「确实知道截止日」的岗位才参与比较。
     # 没有截止日的岗位（北森门户全部、大易的长期开放岗）不能被当成「已过期」排除，
     # 也不能被当成「还在招」放进 --deadline-after 的结果——两种都会误导用户。
@@ -571,7 +597,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
     if (terms and os.environ.get("JOBRADAR_BUILD_SEARCH_INDEX") != "1"
             and any((company, category, city, recruit_type, grad_year, keyword,
                      deadline_before, deadline_after, exclude_store, cities, exclude_cities,
-                     exclude_keywords, exclude_companies, exclude_categories, observed_only))):
+                     exclude_keywords, exclude_companies, exclude_categories, observed_only, degree))):
         # 只在集合足够小时使用主键读取；较大集合继续原路径，不截断匹配结果。
         with closing(conn.execute("SELECT j.id" + from_sql + " WHERE " + " AND ".join(where), args)) as cursor:
             eligible = cursor.fetchmany(10001)
@@ -589,25 +615,43 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
     if terms:
         add("j.id IN (SELECT value FROM json_each(?))", json.dumps(sorted(candidates)))
     where_sql = (" WHERE " + " AND ".join(where)) if where else ""
-    order = "apply_end, " if deadline_before or deadline_after else ""
+    def order_by(alias):
+        tail = f"{alias}.first_seen DESC, {alias}.id"
+        if sort_by == "recent":
+            return f"{alias}.last_seen DESC, " + tail
+        if sort_by == "deadline" or deadline_before or deadline_after:
+            return f"{alias}.apply_end IS NULL, {alias}.apply_end, " + tail
+        return tail
+
     if dedupe:
         # ATS 上同一个岗位常开成多条 req（同公司+同标题+同城市），全库实测 9.2% 是这种重复。
         # 优先保留最近实际观测的记录，再以首次发现时间和ID稳定排序；不能用已消失的旧记录代表仍出现的同组记录。
         # 城市是集合：JSON 元素顺序或重复标签不能把同岗拆成多个去重组。
-        city_key = ("(SELECT json_group_array(city) FROM "
-                    "(SELECT DISTINCT value AS city FROM json_each(j.cities) ORDER BY value))")
-        part = (f"PARTITION BY j.company_id, j.title, {city_key}, j.recruit_type, j.grad_year, "
+        conn.create_function("jobradar_city_set", 1, _city_set, deterministic=True)
+        part = ("PARTITION BY j.company_id, j.title, jobradar_city_set(j.cities), j.recruit_type, j.grad_year, "
                 "j.degree_min, j.apply_end, j.department, j.batch")
-        sql = (f"SELECT * FROM (SELECT {_JOB_COLS}, COUNT(*) OVER ({part}) AS variants,"
-               f" ROW_NUMBER() OVER ({part} ORDER BY j.last_seen DESC, j.first_seen, j.id) AS _rn"
-               f"{from_sql}{where_sql})"
-               f" WHERE _rn = 1 ORDER BY {order}first_seen DESC, id LIMIT ?")
+        # 只对排名所需字段排序。折叠后的总数在 LIMIT 前统计一次，其余字段只查当页。
+        total_column = ", COUNT(*) OVER () AS _total" if meta is not None else ""
+        total_result = ", page._total" if meta is not None else ""
+        sql = (f"WITH ranked AS (SELECT j.rowid AS rid, j.id, j.apply_end, j.last_seen, j.first_seen,"
+               f" COUNT(*) OVER (w ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS variants,"
+               f" ROW_NUMBER() OVER w AS rn {from_sql}{where_sql}"
+               f" WINDOW w AS ({part} ORDER BY j.last_seen DESC, j.first_seen, j.id)),"
+               f" page AS (SELECT *{total_column} FROM ranked WHERE rn=1 ORDER BY {order_by('ranked')} LIMIT ?)"
+               f" SELECT {_JOB_COLS}, page.variants{total_result} FROM page"
+               " JOIN job j ON j.rowid=page.rid JOIN company c ON c.id=j.company_id"
+               f" ORDER BY {order_by('page')}")
     else:
         sql = f"SELECT {_JOB_COLS}{from_sql}{where_sql}"
-        sql += f" ORDER BY {order}j.first_seen DESC, j.id LIMIT ?"
+        sql += f" ORDER BY {order_by('j')} LIMIT ?"
     rows = [_job_dict(r) for r in conn.execute(sql, [*args, limit])]
     if meta is not None:
-        total = conn.execute("SELECT COUNT(*) FROM (" + sql.rsplit(" LIMIT ?", 1)[0] + ")", args).fetchone()[0]
+        total = len(rows)
+        if dedupe:
+            for row in rows:
+                total = row.pop("_total")
+        elif len(rows) == limit:
+            total = conn.execute("SELECT COUNT(*)" + from_sql + where_sql, args).fetchone()[0]
         meta.update(total=total, returned=len(rows), truncated=total > len(rows))
         if company:
             clause, company_args = _company_sql(match)
@@ -635,7 +679,8 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         if category and category_match.get("title_term"):
             hints.append(f"已在机械/电气职类内筛选标题明写「{category_match['title_term']}」的岗位")
         coverage = {}
-        for field, label, enabled in (("grad_year", "届次", grad_year is not None),
+        for field, label, enabled in (("degree_min", "学历", degree is not None),
+                                       ("grad_year", "届次", grad_year is not None),
                                        ("apply_end", "截止日", bool(deadline_before or deadline_after))):
             if not enabled:
                 continue
@@ -647,8 +692,9 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
             else:
                 scoped = [(clause, values) for clause, values, tag in predicates if tag != field]
                 scoped_sql = " WHERE " + " AND ".join(clause for clause, _ in scoped) if scoped else ""
+                expr = "jobradar_degree(j.degree_min)" if field == "degree_min" else f"j.{field}"
                 n, known = conn.execute(
-                    f"SELECT COUNT(*),COALESCE(SUM(j.{field} IS NOT NULL),0)" + from_sql + scoped_sql,
+                    f"SELECT COUNT(*),COALESCE(SUM({expr} IS NOT NULL),0)" + from_sql + scoped_sql,
                     [v for _, values in scoped for v in values]).fetchone()
                 info = {"total": n, "known": known, "unknown": n-known, "unit": "records",
                         "scope": "other_filters"}
@@ -658,6 +704,9 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
             coverage[field] = info
         if coverage:
             meta["filter_coverage"] = coverage
+        if degree:
+            hints.append("学历按已标注的最低要求初筛，未识别的学历不纳入；字段与正文冲突时需核实，"
+                         "可移除学历条件对照查询，避免漏掉标注错误的岗位")
         if observed_only:
             hints.append("仅含过去48小时内启用来源最近一次成功采集中仍出现的岗位，投递前请核实招聘原文")
         if include_unknown_grad_year:
@@ -689,16 +738,17 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         if hints:
             meta["hints"] = hints
         meta["count_unit"] = "folded_groups" if dedupe else "records"
-    if dedupe:
-        for r in rows:
-            r.pop("_rn", None)
-    if terms:
-        for r in rows:
-            r["match"], r["text_observed_at"] = _snippet(text_conn, r["id"], terms)
     if grad_year is not None:
         for row in rows:
             row["grad_year_match"] = "unknown" if row["grad_year"] is None else "explicit"
-    _annotate_qualifications(text_conn, rows)
+    _annotate_qualifications(text_conn, rows, terms=terms, with_text=_with_text)
+    if degree:
+        for row in rows:
+            conflict = row.get("qualification_evidence", {}).get("degree", {}).get("conflict")
+            row["degree_match"] = "conflict" if conflict else "structured"
+        if meta is not None:
+            meta["degree_filter"] = {"candidate": degree, "basis": "degree_min",
+                                     "returned_conflicts": sum(r["degree_match"] == "conflict" for r in rows)}
     return _source_annotations(conn, rows, clock=clock)
 
 
@@ -906,18 +956,11 @@ def compare_roles(jobs_conn, text_conn, companies, category=None, *, keyword=Non
         jobs = search_jobs(jobs_conn, company=name, category=category, keyword=keyword,
                            text=text, text_conn=text_conn, limit=per_company, meta=search_meta,
                            city=city, recruit_type=recruit_type, grad_year=grad_year,
-                           include_frontline=include_frontline, exclude_categories=exclude_categories)
+                           include_frontline=include_frontline, exclude_categories=exclude_categories,
+                           _with_text=True)
         matches[name] = search_meta["company_match"]
         totals[name] = {k: search_meta[k] for k in ("total", "returned", "truncated")}
         filters[name] = {k: search_meta[k] for k in ("frontline_filter", "hints") if k in search_meta}
-        for j in jobs:
-            t = text_conn.execute(
-                "SELECT description, requirements, fetched_at FROM job_text WHERE job_id=?", (j["id"],)
-            ).fetchone()
-            j["description"] = t["description"] if t else None
-            j["requirements"] = t["requirements"] if t else None
-            j["text_observed_at"] = t["fetched_at"] if t else None
-            _qualification_evidence(j, j["description"], j["requirements"], j["text_observed_at"])
         out[name] = jobs
     if meta is not None:
         meta.update(

@@ -6,6 +6,7 @@
 
 import json
 import sqlite3
+from typing import Literal
 
 from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult
@@ -53,18 +54,25 @@ class _RadarServer(MCPServer):
 server = _RadarServer("jobradar", version=__version__, instructions=INSTRUCTIONS)
 
 
-def _guard(fn):
+def _guard(fn, lang=None):
+    def error(code, message):
+        if lang:
+            from jobradar.presentation import render_error
+
+            message = render_error(code, lang)
+        return {"error": message, "results": []}
+
     try:
         with snapshot():
             return fn()
     except NoData as e:
-        return {"error": str(e), "results": []}
+        return error("no_data", str(e))
     except OSError as e:
-        return {"error": f"本地文件操作失败（{type(e).__name__}），请检查空间和权限", "results": []}
+        return error("io", f"本地文件操作失败（{type(e).__name__}），请检查空间和权限")
     except ValueError as e:
-        return {"error": f"参数或数据无效：{e}", "results": []}
+        return error("invalid", f"参数或数据无效：{e}")
     except sqlite3.DatabaseError as e:
-        return {"error": f"本地数据读取失败（{e}）；运行 `jobradar update --force` 重新下载", "results": []}
+        return error("database", f"本地数据读取失败（{e}）；运行 `jobradar update --force` 重新下载")
 
 
 @server.tool()
@@ -79,7 +87,10 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
                 cities: list[str] | None = None, exclude_cities: list[str] | None = None,
                 exclude_keywords: list[str] | None = None, exclude_companies: list[str] | None = None,
                 include_unknown_grad_year: bool = False, include_frontline: bool = False,
-                exclude_categories: list[str] | None = None, observed_only: bool = False) -> dict:
+                exclude_categories: list[str] | None = None, observed_only: bool = False,
+                degree: Literal["大专", "本科", "硕士", "博士"] | None = None,
+                sort_by: Literal["deadline", "recent"] | None = None,
+                lang: Literal["zh", "en", "ja", "ko", "es", "fr", "de", "ru"] | None = None) -> dict:
     """搜索在招岗位。recruit_type: campus(校招)/intern(实习)/social(社招)；
     company 为公司名（支持「中核」这类简称映射）；匹配不上时返回空 + company_match 说明是
     「未收录」还是「命中多家」，不要据此推断该公司没在招。contains=True 才按子串匹配；
@@ -106,17 +117,19 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
     deadline_before / deadline_after 为 YYYY-MM-DD，按**网申截止日**筛（"这周快截止的"用
     deadline_before=本周日）。只有源里明确写了截止日的岗位参与比较，字段覆盖率以本次 stats 为准，
     所以返回为空不等于"没有快截止的岗位"，要在回答里说明这个口径。
-    按截止日筛选时更早截止的机会优先；未传日期范围时仍按最近发现排序。"""
+    degree 为求职者学历，未知字段请去掉学历条件另查，degree_match=conflict 必须单列核实。
+    sort_by=deadline 按截止日排序，未知在后；recent 按最近观测排序。默认按发现时间，有截止范围时按截止日。
+    lang 可选，指定后额外返回对应语言的文字清单 summary，保留企业原文。"""
     def run():
         text_cm = db("text", required=False)
         with db("jobs") as conn, text_cm as text_conn:
             if text and text_conn is None:
-                return {"error": "全文检索需要 JD 原文库：先运行 `jobradar update`", "results": []}
+                raise NoData("全文检索需要 JD 原文库：先运行 `jobradar update`")
             meta = {}
             rows = q.search_jobs(conn, company=company, category=category, city=city,
                                  recruit_type=recruit_type, grad_year=grad_year, keyword=keyword,
                                  text=text, text_conn=text_conn, include_closed=include_closed, observed_only=observed_only,
-                                 limit=min(limit, 200), contains=contains, meta=meta,
+                                 limit=min(limit, 200), contains=contains, meta=meta, degree=degree, sort_by=sort_by,
                                  dedupe=dedupe, exclude_store=exclude_store,
                                  deadline_before=deadline_before,
                                  deadline_after=deadline_after, cities=cities, exclude_cities=exclude_cities,
@@ -139,8 +152,12 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
                             hints.append(ch["hint"])
             if hints:
                 payload["hints"] = hints
+            if lang:
+                from jobradar.presentation import render_search
+
+                payload["summary"] = render_search(payload, lang, "text")
             return payload
-    return _guard(run)
+    return _guard(run, lang)
 
 
 @server.tool()
@@ -248,7 +265,7 @@ def calendar(group: str | None = None, company: str | None = None, project_type:
     window_counts汇总本页明确窗口与未知数量，scope=returned仅代表返回页。
     confirmed_open_only=True需同时给open_on，仅保留明确起止且证据作用域为整个批次的窗口；
     即使窗口明确，也需核实原页是否仍能投递。jd_status=linked 表示可用 search_jobs 查到 JD；
-    jd_status=blocked 时把 hint 原样放在回答末尾。
+    jd_status=blocked 时用用户语言说明仅有日历入口，附 apply_url 并提醒到官方页核对。
     默认按北京时间自动隐藏已明确截止的批次；include_expired=True 查询历史。
     传 open_on 时以指定日期判断开放情况。缺少截止日不能视为已截止。
     deadline_scope=job_evidence 的日期来自岗位样本，不能据此说整批结束；这类条目不因单岗到期整批隐藏。

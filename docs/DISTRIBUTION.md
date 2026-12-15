@@ -4,13 +4,17 @@
 
 | 渠道 | 当前状态 | 如何使用 |
 | :--- | :--- | :--- |
-| [PyPI](https://pypi.org/project/jobsearchradar/) | 2026-11-05核实2.3.4；官方普通索引升级、14项兼容检查与MCP九工具通过 | 按安装说明升级当前正式版 |
-| [GitHub代码Release](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases) | 2026-11-05核实v2.3.4；wheel和源码包SHA-256与PyPI一致 | 下载源码包或wheel |
-| [GitHub数据Release](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest) | 2026-11-05核实三库、无损正文流及兼容附件；正式客户端约139MB下载、约543MB活动占用 | 执行 `jobradar update` |
-| Gitee `qgauss/job_radar` | 同步暂缓；最近公开入口核查仍为404，不作为当前可用渠道 | 暂不作为可用镜像推荐 |
-| npm | `jobsearchradar`、`jobradar`、`job_radar`三个名称在2026-11-03核查的官方注册表均返回404 | 当前项目通过Python安装，不提供npm安装命令 |
+| [PyPI](https://pypi.org/project/jobsearchradar/) | 通过官方索引安装，使用下方版本核查方法 | 按安装说明升级当前正式版 |
+| [GitHub 软件发行](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/latest) | 提供 wheel、源码包和可独立导入的技能压缩包 | 需要上传技能时选择 jobradar-skill.zip |
+| [GitHub 数据快照](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest) | 2026-12-15 实测默认下载约 163 MB，三库约 670 MB | 执行 `jobradar update` |
+| Gitee | 暂缓同步 | 使用 GitHub |
+| npm | 2026-12-15 核查 jobsearchradar、jobradar、job_radar 三个无作用域包名均未找到 | 使用 Python 安装 |
 
-以上npm核查仅覆盖列出的三个名称，不能据此推断所有作用域中的同类包。第三方同名项目也不能视为本项目发行版。
+## 技能和工具目录
+
+2026-12-15 使用 [Skills 命令行](https://skills.sh/docs/cli)从本仓库发现一个名为 jobradar 的技能。可在仓库根目录运行 `npx skills add . --list` 检查。本地发现与目录上架分开核实。
+
+本次公开检索未确认 Skills 目录、ClawHub、Glama 和 MCP Registry 有可归属本项目的条目，Smithery 查询服务未返回有效结果。同名工具可能来自不同作者，请核对仓库链接。优先从 GitHub 发行页下载，按[平台接入指南](PLATFORMS.md)配置。
 
 ## Gitee恢复条件
 
