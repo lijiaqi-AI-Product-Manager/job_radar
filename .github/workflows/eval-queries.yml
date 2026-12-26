@@ -1,28 +1,31 @@
 name: eval-queries
-# 用最新发布的数据执行 evals/commands.txt 中的查询（每行一条 jobradar 子命令），输出打印到日志供评测判分。
 on:
   push:
     branches: [main]
     paths:
       - evals/commands.txt
+      - evals/questions.yaml
+      - scripts/check_skill_cases.py
+      - .github/workflows/eval-queries.yml
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
-      GH_TOKEN: ${{ github.token }}
-      JOBRADAR_HOME: ${{ github.workspace }}/jr
+      JOBRADAR_HOME: ${{ github.workspace }}/.tmp/skill-cases
+      JOBRADAR_BUILD_SEARCH_INDEX: '0'
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v10.3.3
-      - run: uv sync
-      - run: mkdir -p jr && gh release download data-latest -D jr -p jobs.db -p jd_text.db
-      - name: Queries
-        run: |
-          sed 's/#.*//' evals/commands.txt | grep -v '^\s*$' | while read -r line; do
-            echo "=================== jobradar $line"
-            start=$(date +%s.%N); eval "uv run jobradar $line" 2>&1 | head -c 5000; echo; echo "elapsed $(echo "$(date +%s.%N) - $start" | bc) s"
-            echo
-          done
+      - run: uv sync --frozen --all-extras
+      - name: Download one verified snapshot
+        run: uv run --frozen jobradar update --no-index --mirror github
+      - name: Replay the original questions without printing job content
+        run: uv run --frozen python scripts/check_skill_cases.py
