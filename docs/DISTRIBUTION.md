@@ -6,7 +6,7 @@
 | :--- | :--- | :--- |
 | [PyPI](https://pypi.org/project/jobsearchradar/) | 通过官方索引安装，使用下方版本核查方法 | 按安装说明升级当前正式版 |
 | [GitHub 软件发行](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/latest) | 提供 wheel、源码包和可独立导入的技能压缩包 | 需要上传技能时选择 jobradar-skill.zip |
-| [GitHub 数据快照](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest) | 2026-12-15 实测默认下载约 163 MB，三库约 670 MB | 执行 `jobradar update` |
+| [GitHub 数据快照](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest) | 2026-12-26 实测默认下载约 170 MB，三库约 707 MB | 执行 `jobradar update` |
 | Gitee | 暂缓同步 | 使用 GitHub |
 | npm | 2026-12-15 核查 jobsearchradar、jobradar、job_radar 三个无作用域包名均未找到 | 使用 Python 安装 |
 

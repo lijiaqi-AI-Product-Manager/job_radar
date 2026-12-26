@@ -1,4 +1,8 @@
-![Job Radar pour la recherche d’emploi en Chine](https://raw.githubusercontent.com/lijiaqi-AI-Product-Manager/job_radar/main/docs/assets/readme/radar-3.png)
+# Job Radar Skill · 4.0.0
+
+Indiquez à votre assistant vos villes, votre métier et vos contraintes. Job Radar consulte sur votre appareil les offres pour jeunes diplômés, les stages, les postes expérimentés et les calendriers de recrutement. Chaque piste renvoie à sa source.
+
+**[Télécharger la compétence · jobradar-skill.zip](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/download/v4.0.0/jobradar-skill.zip)** · [Guide d’installation](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/SKILL-GUIDE.md) · [Exemples de dialogue](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/examples.md)
 
 <p align="center">
   <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/latest"><img src="https://img.shields.io/github/v/release/lijiaqi-AI-Product-Manager/job_radar?cacheSeconds=300&color=58bfa5" alt="Latest release"></a>
@@ -12,10 +16,6 @@
   <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.md">简体中文</a> · <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.en.md">English</a> · <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.ja.md">日本語</a> · <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.ko.md">한국어</a> · <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.es.md">Español</a> · Français · <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.de.md">Deutsch</a> · <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.ru.md">Русский</a>
 </p>
 
-# Chercher un emploi en Chine en une question
-
-Indiquez à votre assistant vos villes, votre métier et vos contraintes. Job Radar consulte sur votre appareil les offres pour jeunes diplômés, les stages, les postes expérimentés et les calendriers de recrutement. Chaque piste renvoie à sa source.
-
 ## Première connexion
 
 Choisissez un assistant qui peut exécuter des outils locaux via une compétence ou MCP. Un simple chat en ligne ou un connecteur limité aux URL distantes ne peut pas lancer seul le service local.
@@ -23,6 +23,8 @@ Choisissez un assistant qui peut exécuter des outils locaux via une compétence
 > Vérifie si la compétence de recherche d’emploi de https://github.com/lijiaqi-AI-Product-Manager/job_radar fonctionne ici, suis le guide d’installation et trouve trois stages en gestion de produit à Shanghai avec liens d’origine, dates limites et date des données.
 
 Si un fichier est demandé, téléchargez **jobradar-skill.zip** depuis la [dernière version](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/latest). Au premier lancement, installez aussi les outils et récupérez les données. Aucun CV à envoyer, aucune candidature automatique.
+
+> Compare la deuxième offre à la première, dans cet ordre. Je peux travailler trois jours par semaine pendant deux mois. Distingue les incompatibilités des informations manquantes.
 
 [Compatibilité](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/PLATFORMS.md) · [Prise en main](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/GETTING-STARTED.md) · [Téléchargement et espace disque](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/STORAGE.md)
 
@@ -34,10 +36,6 @@ Si un fichier est demandé, téléchargez **jobradar-skill.zip** depuis la [dern
 
 L’assistant retrouve la deuxième annonce grâce à son identifiant. Les détails manquants restent à vérifier. Les offres dont la date limite est connue quittent les résultats par défaut à la fin de cette journée, heure de Pékin.
 
-Cet autre exemple exporte les 12 premiers groupes sans filtrer par année de diplôme ni par type de recrutement. La démo présente des postes en finance à Suzhou ou Wuxi, sans Shanghai, filtrés pour un niveau licence et triés par échéance. Sélectionnez deux fiches pour les comparer côte à côte. La sélection disparaît à la fermeture de la page.
-
-![Sélection et comparaison de deux postes en finance, sans mesure de vitesse](https://raw.githubusercontent.com/lijiaqi-AI-Product-Manager/job_radar/main/docs/assets/readme/search-3.gif)
-
 ## Comparer les offres
 
 | Votre question | Point à vérifier |
@@ -47,11 +45,11 @@ Cet autre exemple exporte les 12 premiers groupes sans filtrer par année de dip
 | Trois jours de télétravail par semaine ? | Demandez la citation exacte et distinguez obligation, préférence et absence de précision. |
 | Où postuler ? | Une annonce universitaire peut couvrir plusieurs postes. Sur une page de campagne, recherchez l’intitulé et vérifiez l’offre chez l’employeur. |
 
-## Résumé texte ou page hors ligne
+## Poursuivre la recherche
 
-Lisez le résumé ou ouvrez la sélection dans votre navigateur. L’interface propose huit langues et conserve le texte original des annonces. La page ne contient que les résultats exportés. Relancez la recherche pour voir les changements.
+L’assistant reprend les offres dans l’ordre affiché et cite le texte d’origine. Demandez cinq résultats de plus ou collez une offre publique pour consulter son historique. Si plusieurs postes partagent un lien, précisez le poste et la ville.
 
-![Sélection d’offres dans le navigateur local](https://raw.githubusercontent.com/lijiaqi-AI-Product-Manager/job_radar/main/docs/assets/readme/shortlist-3.png)
+Une offre repérée cette semaine peut avoir été publiée plus tôt. Si le nombre de postes reste stable, vérifiez combien de jours les sources ont pu être consultées.
 
 <details>
 <summary><strong>Installation manuelle et MCP local</strong></summary>
@@ -60,6 +58,8 @@ Python 3.11+ · Windows · macOS · Linux
 
 ```bash
 python -m pip install --upgrade "jobsearchradar[mcp]"
+jobradar --version
+jobradar doctor --quick
 jobradar update
 jobradar doctor
 ```
@@ -81,32 +81,35 @@ Ajoutez ce service stdio en indiquant au besoin le chemin absolu de l’exécuta
 </details>
 
 <details>
-<summary><strong>Exemples de commandes et export</strong></summary>
+<summary><strong>Requêtes locales de la compétence</strong></summary>
 
-Le format par défaut est JSON. Ces exemples produisent un résumé texte et une page locale. Choisissez un autre nom si le fichier existe. Sélectionnez la langue avec `--lang`. Votre assistant peut traduire les critères en chinois.
+Les résultats sont au format JSON par défaut. Le premier exemple demande une synthèse en français. Remplacez `<job_id>` par l’identifiant du poste pour consulter les extraits par thème.
 
 `zh` · `en` · `ja` · `ko` · `es` · `fr` · `de` · `ru`
 
 ```bash
 jobradar search --cities 苏州 无锡 --exclude-city 上海 --category 财务 --degree 本科 --sort-by deadline --format text --lang fr
-jobradar search --cities 苏州 无锡 --exclude-city 上海 --category 财务 --degree 本科 --sort-by deadline --limit 12 --format html --lang fr --output shortlist.html
+jobradar show "<job_id>" --focus attendance --focus duration
 ```
 
-**CLI · JSON · SQLite**
+**CLI · JSON**
 
 ```bash
+jobradar sources --summary
 jobradar search --city 上海 --type intern --sort-by recent --limit 5
-jobradar search --company 复星医药 --type campus --grad-year 2027 --limit 3 --table
-jobradar search --text "PyTorch 大模型" --type campus --limit 3 --table
-jobradar search --city 上海 --category 算法 --type intern --dedupe --table
-jobradar search --cities 苏州 无锡 --exclude-city 上海 --category 财务 --table
-jobradar calendar --group 阿里巴巴 --grad-year 2027 --table
-jobradar diff --days 7 --types open --table
+jobradar search --company 复星医药 --type campus --grad-year 2027 --limit 3
+jobradar search --text "PyTorch 大模型" --type campus --limit 3
+jobradar search --city 上海 --category 算法 --type intern --dedupe
+jobradar search --cities 苏州 无锡 --exclude-city 上海 --category 财务
+jobradar calendar --group 阿里巴巴 --grad-year 2027
+jobradar diff --company 腾讯 --period this-week --types open --limit 5
+jobradar diff --days 3 --types close --type campus --by company --limit 10
 jobradar diff --days 7 --by category --company 腾讯
 jobradar trends 美团 --step-days 7
+jobradar compare 药明康德 正大天晴 --type campus --keyword 研发 --per-company 2
 ```
 
-`jobradar show <job_id>` · `jobradar --help` · `jobradar update --prepare-index`
+`jobradar --help` · `jobradar show --help` · `jobradar search --help` · `jobradar update --prepare-index`
 
 </details>
 
@@ -114,19 +117,19 @@ jobradar trends 美团 --step-days 7
 
 | Date des données | Total des fiches | Visibles par défaut | Fiches visibles avec description | Entrées du calendrier | Saisies manuelles |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `2026-12-14T10:07:01Z` | 376,312 | 304,909 | 97.5% | 5,617 | 2,081 |
+| `2026-12-26T03:52:11Z` | 384,245 | 301,143 | 97.4% | 5,606 | 2,081 |
 
 | Sources actives | Entreprises configurées | Adaptateurs | Couverture du groupe cible | Officielles / agrégateurs |
 | :--- | :--- | :--- | :--- | :--- |
 | 2,202 | 2,168 | 27 | 916 / 1,655 · 55.35% | 597 / 319 |
 
-Le décompte des fiches visibles correspond au 2026-12-15, heure de Pékin. Une entreprise référencée peut ne pas recruter. La collecte est quotidienne, mais chaque source a son propre rythme. Les données antérieures sont conservées en cas d’échec. Vérifiez à la source les annonces qui n’ont pas été revues récemment.
+Le décompte des fiches visibles correspond au 2026-12-26, heure de Pékin. Une entreprise référencée peut ne pas recruter. La collecte est quotidienne, mais chaque source a son propre rythme. Les données antérieures sont conservées en cas d’échec. Vérifiez à la source les annonces qui n’ont pas été revues récemment.
 
 [Dernières données](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest) · [Méthode](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/COVERAGE.md) · [Distribution](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/DISTRIBUTION.md) · `jobradar stats`
 
 ## Guides et contributions
 
-[Compétence](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/SKILL.md) · [Filtres personnels](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/CANDIDATE-SEARCH.md) · [Champs](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/fields.md) · [Dépannage](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/INSTALLATION.md) · [Vérifications avant publication](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/RELEASE.md) · [Démo](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/SHOWCASE.md)
+[Compétence](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/SKILL.md) · [Filtres personnels](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/CANDIDATE-SEARCH.md) · [Champs](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/fields.md) · [Dépannage](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/INSTALLATION.md) · [Vérifications avant publication](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/RELEASE.md) · [Exemples de dialogue](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/examples.md)
 
 [Documentation](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/README.md) · [FAQ](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/FAQ.md) · [Historique](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/CHANGELOG.md) · [Contribuer](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/CONTRIBUTING.md) · [Développement](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/DEVELOPMENT.md) · [Feuille de route](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/ROADMAP.md) · [Signaler un problème](https://github.com/lijiaqi-AI-Product-Manager/job_radar/issues/new/choose)
 

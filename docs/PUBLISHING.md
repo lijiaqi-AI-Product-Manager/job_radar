@@ -6,7 +6,11 @@
 `jobradar` 这个名字在 PyPI 上与已有的 `job-radar` 过于接近、无法注册，所以 distribution 叫
 `jobsearchradar`；import 包名、命令行（`jobradar` / `jobradar-mcp`）都不变。
 
-## 当前渠道状态
+## 4.0 发行核对
+
+Skill、wheel 和源码包由同一发行构建生成。发布前须完成[两代记录复核](RELEASE.md)，再检查 PyPI 和 GitHub 的实际安装包。各渠道历史验证按下列日期保留，当前版本请核对[正式发行](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/latest)与 [PyPI](https://pypi.org/project/jobsearchradar/)。
+
+## 3.0.0 发行记录
 
 2026-12-15 发布 [GitHub 3.0.0](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/v3.0.0) 和 [PyPI 3.0.0](https://pypi.org/project/jobsearchradar/3.0.0/)。两个版本徽章均显示 3.0.0，PyPI 正文与主分支 README 一致。宣传图、演示动画与清单截图均已从公开地址取回并核对内容。
 

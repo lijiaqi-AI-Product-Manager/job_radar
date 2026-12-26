@@ -13,7 +13,22 @@ uv run python scripts/coverage_report.py --json
 uv run python scripts/release_check.py --home <数据目录>
 ```
 
-真实数据目录需含 `jobs.db`、`jd_text.db` 与 `calendar.db`；缺少数据的 SKIP 不算通过。80% 覆盖独立运行 `scripts/coverage_report.py --json --min-coverage 0.8`，当前启用配置为916/1,655（55.35%，2026-11-26复算），预期退出1，仍差408家。
+真实数据目录需含 `jobs.db`、`jd_text.db` 与 `calendar.db`；缺少数据的 SKIP 不算通过。80% 覆盖独立运行 `scripts/coverage_report.py --json --min-coverage 0.8`，当前启用配置为916/1,655（55.35%，2026-12-26复算），预期退出1，仍差408家。
+
+## 软件发行前的历史核对
+
+`docs/release-snapshot.json` 固定本次与上次软件发行对应的清单代号、清单 SHA-256、统计日期及预先核对过的报告摘要。报告不含招聘正文、本机路径或爬虫日志。可用以下命令在新的输出目录复算。
+
+```bash
+uv run --frozen python scripts/prepare_release_proof.py --output .tmp/verified-release
+```
+
+复算会从 GitHub 按不可变文件名下载两代原格式三库。校验压缩文件长度和摘要，解压后以只读模式核验结构、完整性与外键。仅有数据库副本时也可用 `scripts/check_preservation.py` 对照两个目录，见[覆盖统计](COVERAGE.md)。完整流程还要验证两个清单的文件名、代号及报告摘要。
+
+- 旧岗位 ID、来源编号、首次观测时间、旧事件及已有正文关联均须保留。历史来源自上次软件发行快照截至时间后未成功刷新时，逐列核对岗位、正文和观测时间，失败或拒收不能计入刷新。
+- 统计默认可见时使用固定的北京时间日期，保留未填截止日的记录。以有内容的正文计算可见岗位正文覆盖率，全库正文关联另计。
+- 正式标签构建时重新生成报告。独立作业只接收报告这个附件，验证文件名与大小，向 `data-latest` 追加一份 `preservation-<generation>.json` 并回读。已有同名附件只能逐字节一致，不覆盖数据库、旧证明或清单。
+- PyPI 上传前还需确认主分支介绍、实际构建包、公开快照和已发布的证明一致。若采集已换代，必须重新核对当时的附件、日期和统计，再更新发行材料。不得改动已发布标签。
 
 ## 日历定点修正
 
