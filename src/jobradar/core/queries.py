@@ -191,18 +191,51 @@ def _annotate_url(row, info):
         row["url_scope"] = "unknown"
 
 
+SOURCE_FILTERS = {
+    "source_kind": ("official", "aggregator", "unknown"),
+    "record_kind": ("position", "recruitment_notice", "unknown"),
+    "source_state": ("enabled", "disabled", "unknown"),
+}
+
+
+def _source_fields(info):
+    enabled = info.get("enabled")
+    return {
+        "source_state": "enabled" if enabled is True else "disabled" if enabled is False else "unknown",
+        **{field: info[field] if info.get(field) in SOURCE_FILTERS[field] else "unknown"
+           for field in ("source_kind", "record_kind")},
+    }
+
+
+def _source_condition(filters):
+    from jobradar.source_catalog import catalog
+
+    # 快照可能比客户端目录新。全部条件要求 unknown 时反向排除已知项，
+    # 让未登记的来源也能被查询。其他情况只接受目录中有明确依据的匹配。
+    inverse = all(value == "unknown" for value in filters.values())
+    selected = []
+    for sid, info in catalog().items():
+        fields = _source_fields(info)
+        match = all(fields[key] == value for key, value in filters.items())
+        if match != inverse:
+            selected.append(sid)
+    operator = "NOT IN" if inverse else "IN"
+    return f"j.source_id {operator} (SELECT value FROM json_each(?))", json.dumps(selected)
+
+
 def _source_annotations(conn, rows, *, clock=None):
     if not rows:
         return rows
     ids = sorted({row["source_id"] for row in rows})
-    # 限于本页涉及的来源，一次查询返回最后一次尝试与最后一次成功。
+    # 每个去重后的来源只需在 (source_id, ts) 索引倒序定位两次，
+    # 避免对本页涉及来源的所有历史记录再做分区排序。
     history = {sid: (attempt, status, success) for sid, attempt, status, success in conn.execute(
-        "SELECT source_id, ts, status, success FROM ("
-        "SELECT source_id, ts, status, "
-        "MAX(CASE WHEN status='ok' THEN ts END) OVER (PARTITION BY source_id) AS success, "
-        "ROW_NUMBER() OVER (PARTITION BY source_id ORDER BY ts DESC, id DESC) AS seq "
-        "FROM source_run WHERE source_id IN (SELECT value FROM json_each(?))) WHERE seq=1",
-        (json.dumps(ids),))}
+        "SELECT requested.value, latest.ts, latest.status, "
+        "(SELECT ts FROM source_run WHERE source_id=requested.value AND status='ok' "
+        " ORDER BY ts DESC, id DESC LIMIT 1) "
+        "FROM json_each(?) AS requested JOIN source_run AS latest "
+        "ON latest.id=(SELECT id FROM source_run WHERE source_id=requested.value "
+        " ORDER BY ts DESC, id DESC LIMIT 1)", (json.dumps(ids),))}
     clock = clock or now_ts()
     now = parse_ts(clock)
     today = shanghai_date(clock)
@@ -222,8 +255,8 @@ def _source_annotations(conn, rows, *, clock=None):
         not_seen = bool(success and observed and observed < success and not source_future)
         info = sources.get(row["source_id"], {})
         enabled = info.get("enabled")
-        state = "enabled" if enabled is True else "disabled" if enabled is False else "unknown"
-        row.update(source_state=state, source_last_status=status, source_last_run=attempt,
+        row.update(_source_fields(info))
+        row.update(source_last_status=status, source_last_run=attempt,
                    source_last_ok=stamp, source_age_hours=round(age, 2) if age is not None else None,
                    source_stale=stale, source_enabled=enabled,
                    job_age_hours=round(job_age, 2) if job_age is not None else None,
@@ -233,8 +266,6 @@ def _source_annotations(conn, rows, *, clock=None):
                                  else "unconfirmed_clock" if job_future or source_future
                                  else "unconfirmed_not_seen" if not_seen
                                  else "unconfirmed_stale" if stale or job_stale else "observed_recently"))
-        row.update(source_kind=info.get("source_kind", "unknown"),
-                   record_kind=info.get("record_kind", "unknown"))
         row["availability_label"] = {
             "closed":"已下架", "expired":"已超过记录截止日",
             "unconfirmed_disabled":"历史记录，来源已暂停采集",
@@ -254,7 +285,7 @@ def _source_annotations(conn, rows, *, clock=None):
                             "不能据此确认当前可投，也不直接判定已下架，需打开原始链接核实")
         elif stale:
             warnings.append("该来源超过48小时未成功确认；这是历史观测，当前可投状态需核实原站")
-        if state == "unknown":
+        if row["source_state"] == "unknown":
             warnings.append("当前版本的来源目录没有该来源的启用信息，需核对原始链接")
         if status in {"failed", "rejected"}:
             reason = "失败" if status == "failed" else "被拒收"
@@ -459,7 +490,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
                 exclude_keywords=None, exclude_companies=None,
                 include_unknown_grad_year=False, include_frontline=False,
                 exclude_categories=None, observed_only=False, degree=None, sort_by=None,
-                _with_text=False) -> list[dict]:
+                source_kind=None, record_kind=None, source_state=None, _with_text=False) -> list[dict]:
     """keyword 只匹配标题；text 为全文检索：空格分隔的每个词都须出现在标题或 JD 原文中（需要 text_conn）。
 
     meta 传入 dict 时写入 `company_match`（命中方式/候选），供 CLI/MCP 回显"这是猜的还是确定的"。
@@ -483,6 +514,14 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         raise ValueError("observed_only 必须为布尔值")
     if observed_only and include_closed:
         raise ValueError("observed_only 与 include_closed 不能同时使用")
+    source_filters = {}
+    for key, value in (("source_kind", source_kind), ("record_kind", record_kind), ("source_state", source_state)):
+        if value is not None:
+            if not isinstance(value, str) or value not in SOURCE_FILTERS[key]:
+                raise ValueError(f"{key} 只支持 {'、'.join(SOURCE_FILTERS[key])}")
+            source_filters[key] = value
+    if observed_only and source_state not in (None, "enabled"):
+        raise ValueError("observed_only 只能与启用来源同时使用")
     if keyword is not None and (not isinstance(keyword, str) or not keyword.strip() or len(keyword) > 4096):
         raise ValueError("标题关键词必须是不超过4096字符的非空文本；不筛选时省略keyword")
     if type(include_frontline) is not bool or type(exclude_store) is not bool:
@@ -515,7 +554,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         # 调用方可复用同一个字典，上一轮筛选信息不能泄漏到下一轮。
         for key in ("company_match", "company_coverage", "category_match", "filter_coverage", "hints",
                     "excluded_company_matches", "text_match_semantics", "excluded_category_matches", "frontline_filter",
-                    "degree_filter", "sort_by"):
+                    "degree_filter", "sort_by", "source_filters"):
             meta.pop(key, None)
         if sort_by:
             meta["sort_by"] = sort_by
@@ -524,6 +563,10 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         # 快照可能早于今天：明示截止日一过就从当前岗位中隐藏，无需等该源再次成功抓取。
         # 这是查询过滤，不改 closed_at / miss_count，失败与拒收仍不能改变岗位状态。
         add("(j.apply_end IS NULL OR j.apply_end >= ?)", today)
+    if source_filters:
+        add(*_source_condition(source_filters))
+        if meta is not None:
+            meta["source_filters"] = source_filters
     if observed_only:
         from jobradar.source_catalog import catalog
 
@@ -616,7 +659,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
     if (terms and os.environ.get("JOBRADAR_BUILD_SEARCH_INDEX") != "1"
             and any((company, category, city, recruit_type, grad_year, keyword,
                      deadline_before, deadline_after, exclude_store, cities, exclude_cities,
-                     exclude_keywords, exclude_companies, exclude_categories, observed_only, degree))):
+                     exclude_keywords, exclude_companies, exclude_categories, observed_only, degree, source_filters))):
         # 只在集合足够小时使用主键读取；较大集合继续原路径，不截断匹配结果。
         with closing(conn.execute("SELECT j.id" + from_sql + " WHERE " + " AND ".join(where), args)) as cursor:
             eligible = cursor.fetchmany(10001)
@@ -690,6 +733,8 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         if terms:
             meta["text_match_semantics"] = "literal_terms"
             hints.append("关键词命中不代表满足资格：正文可能包含否定、优先或更高的最低要求，需读原文逐项核实")
+        if not rows and source_filters:
+            hints.append("当前来源或记录类型筛选下没有结果，可去掉该条件核对来源目录未确认的记录")
         if not rows and cities:
             hints.append("城市并集没有匹配记录；这不表示这些城市没有招聘，可去掉城市条件核实未标注工作地的候选")
         if category and category_match["match"] == "none":

@@ -653,6 +653,7 @@ def cmd_search(args):
                              recruit_type=args.type, grad_year=args.grad_year, keyword=args.keyword,
                              text=args.text, text_conn=text, include_closed=args.include_closed,
                              observed_only=args.observed_only, degree=args.degree, sort_by=args.sort_by,
+                             source_kind=args.source_kind, record_kind=args.record_kind, source_state=args.source_state,
                              limit=args.limit, contains=args.contains, meta=meta,
                              dedupe=args.dedupe, exclude_store=args.exclude_store,
                              include_frontline=args.include_frontline, exclude_categories=args.exclude_category,
@@ -1027,6 +1028,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--deadline-before", help="YYYY-MM-DD：只看截止日不晚于该日的岗位（找快截止的）")
     sp.add_argument("--deadline-after", help="YYYY-MM-DD：只看截止日不早于该日的岗位（排除已过期）")
     sp.add_argument("--include-closed", action="store_true", help="包含已下架或已明确到期的历史岗位")
+    sp.add_argument("--source-kind", choices=q.SOURCE_FILTERS["source_kind"], help="官方来源、聚合来源或来源类型未知")
+    sp.add_argument("--record-kind", choices=q.SOURCE_FILTERS["record_kind"], help="单个岗位、招聘简章或记录类型未知")
+    sp.add_argument("--source-state", choices=q.SOURCE_FILTERS["source_state"], help="本版本来源目录的启用状态")
     sp.add_argument("--observed-only", action="store_true", help="只看过去48小时内来源最近一次成功采集时仍出现的岗位")
     sp.add_argument("--limit", type=int, default=50)
 
