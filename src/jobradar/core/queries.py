@@ -682,7 +682,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
     if wanted_cities:
         labels = sorted({label for c in wanted_cities for label in (c.removesuffix("市"), c.removesuffix("市") + "市")})
         add("EXISTS (SELECT 1 FROM json_each(j.cities) WHERE value IN (SELECT value FROM json_each(?)))",
-            json.dumps(labels))
+            json.dumps(labels), field="cities")
     if exclude_cities:
         labels = sorted({label for c in exclude_cities for label in (c.removesuffix("市"), c.removesuffix("市") + "市")})
         add("NOT EXISTS (SELECT 1 FROM json_each(j.cities) WHERE value IN (SELECT value FROM json_each(?)))",
@@ -846,7 +846,8 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         if date_window or source_date_kind or effective_sort == "source_date":
             hints.append("来源日期根据本版适配器区分发布、更新、混用或公告，不能直接作为雇主首次发布日期")
         coverage = {}
-        for field, label, enabled in (("degree_min", "学历", degree is not None),
+        for field, label, enabled in (("cities", "工作城市", bool(wanted_cities)),
+                                       ("degree_min", "学历", degree is not None),
                                        ("grad_year", "届次", grad_year is not None),
                                        ("publish_at", "来源日期", date_window or bool(source_date_kind)),
                                        ("apply_end", "截止日", bool(deadline_before or deadline_after))):
@@ -860,7 +861,8 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
             else:
                 scoped = [(clause, values) for clause, values, tag in predicates if tag != field]
                 scoped_sql = " WHERE " + " AND ".join(clause for clause, _ in scoped) if scoped else ""
-                expr = "jobradar_degree(j.degree_min)" if field == "degree_min" else f"j.{field}"
+                expr = {"degree_min": "jobradar_degree(j.degree_min)",
+                        "cities": "NULLIF(json_array_length(j.cities), 0)"}.get(field, f"j.{field}")
                 n, known = conn.execute(
                     f"SELECT COUNT(*),COALESCE(SUM({expr} IS NOT NULL),0)" + from_sql + scoped_sql,
                     [v for _, values in scoped for v in values]).fetchone()
