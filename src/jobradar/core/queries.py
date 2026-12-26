@@ -195,9 +195,14 @@ def _source_annotations(conn, rows, *, clock=None):
     if not rows:
         return rows
     ids = sorted({row["source_id"] for row in rows})
-    last_ok = dict(conn.execute(
-        "SELECT source_id, MAX(ts) FROM source_run WHERE status='ok' "
-        "AND source_id IN (SELECT value FROM json_each(?)) GROUP BY source_id", (json.dumps(ids),)))
+    # 限于本页涉及的来源，一次查询返回最后一次尝试与最后一次成功。
+    history = {sid: (attempt, status, success) for sid, attempt, status, success in conn.execute(
+        "SELECT source_id, ts, status, success FROM ("
+        "SELECT source_id, ts, status, "
+        "MAX(CASE WHEN status='ok' THEN ts END) OVER (PARTITION BY source_id) AS success, "
+        "ROW_NUMBER() OVER (PARTITION BY source_id ORDER BY ts DESC, id DESC) AS seq "
+        "FROM source_run WHERE source_id IN (SELECT value FROM json_each(?))) WHERE seq=1",
+        (json.dumps(ids),))}
     clock = clock or now_ts()
     now = parse_ts(clock)
     today = shanghai_date(clock)
@@ -205,21 +210,27 @@ def _source_annotations(conn, rows, *, clock=None):
 
     sources = catalog()
     for row in rows:
-        stamp = last_ok.get(row["source_id"])
-        age = max(0, (now - parse_ts(stamp)).total_seconds() / 3600) if stamp else None
-        stale = age is None or age > 48
+        attempt, status, stamp = history.get(row["source_id"], (None, None, None))
+        success = parse_ts(stamp) if stamp else None
         observed = parse_ts(row["last_seen"]) if row.get("last_seen") else None
-        job_age = max(0, (now - observed).total_seconds() / 3600) if observed else None
+        source_future = success is not None and success > now
+        job_future = observed is not None and observed > now
+        age = (now - success).total_seconds() / 3600 if success and not source_future else None
+        job_age = (now - observed).total_seconds() / 3600 if observed and not job_future else None
+        stale = age is None or age > 48
         job_stale = job_age is None or job_age > 48
-        not_seen = bool(stamp and observed and observed < parse_ts(stamp))
+        not_seen = bool(success and observed and observed < success and not source_future)
         info = sources.get(row["source_id"], {})
         enabled = info.get("enabled")
-        row.update(source_last_ok=stamp, source_age_hours=round(age, 2) if age is not None else None,
+        state = "enabled" if enabled is True else "disabled" if enabled is False else "unknown"
+        row.update(source_state=state, source_last_status=status, source_last_run=attempt,
+                   source_last_ok=stamp, source_age_hours=round(age, 2) if age is not None else None,
                    source_stale=stale, source_enabled=enabled,
                    job_age_hours=round(job_age, 2) if job_age is not None else None,
                    job_stale=job_stale, not_seen_in_latest_success=not_seen,
                    availability=("closed" if row["closed_at"] else "expired" if row["apply_end"] and row["apply_end"] < today
                                  else "unconfirmed_disabled" if enabled is False
+                                 else "unconfirmed_clock" if job_future or source_future
                                  else "unconfirmed_not_seen" if not_seen
                                  else "unconfirmed_stale" if stale or job_stale else "observed_recently"))
         row.update(source_kind=info.get("source_kind", "unknown"),
@@ -228,6 +239,7 @@ def _source_annotations(conn, rows, *, clock=None):
             "closed":"已下架", "expired":"已超过记录截止日",
             "unconfirmed_disabled":"历史记录，来源已暂停采集",
             "unconfirmed_not_seen":"历史记录，最新采集中未再次见到",
+            "unconfirmed_clock": "观测时间晚于当前时间，需核对",
             "unconfirmed_stale":"历史记录，来源超过48小时未确认",
             "observed_recently":"最近观测到，投递前仍需核实官网",
         }[row["availability"]]
@@ -235,11 +247,18 @@ def _source_annotations(conn, rows, *, clock=None):
         warnings = []
         if enabled is False:
             warnings.append("该来源已暂停采集，历史记录继续展示；不能据此确认当前可投，也不表示岗位已关闭")
+        elif job_future or source_future:
+            warnings.append("观测时间晚于当前时间，请核对系统时间与快照时间")
         elif not_seen:
             warnings.append("该岗位在来源最近一次完整成功采集中未再次出现，仍保留历史记录；"
                             "不能据此确认当前可投，也不直接判定已下架，需打开原始链接核实")
         elif stale:
             warnings.append("该来源超过48小时未成功确认；这是历史观测，当前可投状态需核实原站")
+        if state == "unknown":
+            warnings.append("当前版本的来源目录没有该来源的启用信息，需核对原始链接")
+        if status in {"failed", "rejected"}:
+            reason = "失败" if status == "failed" else "被拒收"
+            warnings.append(f"最近一次采集{reason}，保留此前的观测，投递前需核实")
         if row["source_tenant_peers"]:
             warnings.append("同一招聘租户还登记在其他来源下，岗位可能重复；跨来源数量不能直接相加")
         row["source_warnings"] = warnings
@@ -908,7 +927,11 @@ def data_status(conn, *, now, stale_after_hours=48) -> list[dict]:
         row = last[sid]
         ok_ts = last_ok.get(sid)
         age = (now_dt - parse_ts(ok_ts)).total_seconds() / 3600 if ok_ts else None
+        skew = age is not None and age < 0
+        if skew:
+            age = None
         out.append({
+            "clock_skew": skew,
             "source_id": sid, "last_status": row["status"], "last_run": row["ts"],
             "last_ok": ok_ts, "age_hours": age, "open_jobs": open_jobs.get(sid, 0),
             "duration_s": row["duration_s"], "error": row["error"],
