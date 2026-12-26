@@ -24,7 +24,7 @@ def load_targets(path: Path = ROOT / "targets" / "top_companies.yaml") -> dict:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
-def load_industries(path: Path = ROOT / "targets" / "industries.yaml") -> dict:
+def load_industries(path: Path = ROOT / "targets" / "industry_targets.yaml") -> dict:
     """365 行细分行业 → 每行 2-4 家代表企业；文件不存在时返回空。"""
     return yaml.safe_load(path.read_text(encoding="utf-8"))["sectors"] if path.exists() else {}
 
@@ -128,6 +128,33 @@ def channel_coverage(targets: dict, sources: list) -> dict[str, set[str]]:
             "overlap": covered["aggregator"] & covered["official"]}
 
 
+def industry_coverage(targets: dict, matched: dict, companies: set[str]) -> dict:
+    """在完整候选池判定代表企业归属，再按行业行、公司和并集分别去重。"""
+    sectors = load_industries()
+    names = {str(n) for rows in sectors.values() for group in rows.values() for n in group}
+    core = set(matched)
+    blocked = targets.get("blocked") or {}
+    core_covered = {n for n, hits in matched.items() if hits and n not in blocked}
+    combined = core | names
+    # 精确匹配优先。不能只对“腾讯云”单独匹配，否则“腾讯”也会被它认领。
+    pool = {"sectors": {"候选": sorted(combined)},
+            "aliases": {**(targets.get("aliases") or {}), **load_industry_aliases()}}
+    hits = match_targets(pool, companies) if names else {}
+    covered = {n for n in names if hits.get(n) and n not in blocked}
+    by_sector = {}
+    for sector, rows in sectors.items():
+        count = sum(any(str(n) in covered for n in group) for group in rows.values())
+        by_sector[sector] = {"rows": len(rows), "covered": count}
+    return {
+        "industry_rows": sum(row["rows"] for row in by_sector.values()),
+        "industry_covered": sum(row["covered"] for row in by_sector.values()),
+        "industry_by_sector": by_sector,
+        "industry_companies": len(names), "industry_companies_covered": len(covered),
+        "industry_only": len(names - core), "industry_only_covered": len(covered - core),
+        "union_targets": len(combined), "union_covered": len(core_covered | (covered - core)),
+    }
+
+
 def render(targets: dict, matched: dict[str, list[str]], jobs: dict[str, int] | None = None,
            companies: set[str] | None = None, aggregator: set[str] | None = None,
            careers: dict[str, str] | None = None, channels: dict[str, set[str]] | None = None) -> str:
@@ -178,43 +205,25 @@ def render(targets: dict, matched: dict[str, list[str]], jobs: dict[str, int] | 
                 cnt = sum((jobs or {}).get(c, 0) for c in matched[n])
                 return f"{n}（{cnt}）" if jobs else n
             lines.append(f"- **{sector}**：" + "、".join(fmt(n) for n in got))
-    ind = load_industries()
-    comp = companies or set()
-    if ind:
-        lines += ["", "## 细分行业覆盖（365 行）", "", "| 板块 | 行数 | 有覆盖 | 覆盖率 |", "|---|---|---|---|"]
-        hit_rows = miss_rows = 0
-        for sec, rows in ind.items():
-            hit = 0
-            for _line, names in rows.items():
-                if any(match_targets({"sectors": {"x": [str(n)]}}, comp).get(str(n)) for n in names):
-                    hit += 1
-            hit_rows += hit
-            miss_rows += len(rows) - hit
-            lines.append(f"| {sec} | {len(rows)} | {hit} | {hit / len(rows):.0%} |")
-        lines.append(f"\n合计 {hit_rows + miss_rows} 行：有覆盖 **{hit_rows}**（{hit_rows / (hit_rows + miss_rows):.0%}），"
-                     f"零覆盖 {miss_rows}。")
-        # 行有覆盖 ≠ 代表企业有源：一行 2-4 家，只要一家有源就算「这行有覆盖」。
-        # 这段单独按「代表企业」算一遍，避免看报告的人把两个口径混在一起。
-        names_all = sorted({str(c) for rows in ind.values() for names in rows.values() for c in names})
-        # 行业池有自己的别名表（targets/industry_targets.yaml 的 aliases），
-        # 例如 TCL中环←中环股份、威高股份←山东威高——不并进来会把这些算成没覆盖。
-        ind_aliases = load_industry_aliases()
-        pseudo = {"sectors": {"行业细分": names_all},
-                  "aliases": {**(targets.get("aliases") or {}), **ind_aliases}}
-        m_ind = match_targets(pseudo, comp)
-        cov_ind = [n for n in names_all if m_ind.get(n)]
-        core_names = set(matched)
-        core_cov = {k for k, v in matched.items() if v and k not in blocked}
-        extra = [n for n in names_all if n not in core_names]
-        extra_cov = [n for n in extra if m_ind.get(n)]
-        union = core_names | set(names_all)
-        union_cov = core_cov | set(extra_cov)
+    metrics = industry_coverage(targets, matched, companies or set())
+    total_rows, hit_rows = metrics["industry_rows"], metrics["industry_covered"]
+    if total_rows:
+        lines += ["", f"## 细分行业覆盖（{total_rows} 行）", "",
+                  "每行至少一家代表企业有启用源才计入。公司使用全池匹配，受限目标保留在分母。", "",
+                  "| 板块 | 行数 | 有覆盖 | 覆盖率 |", "|---|---|---|---|"]
+        for sec, counts in metrics["industry_by_sector"].items():
+            size, hit = counts["rows"], counts["covered"]
+            rate = f"{hit / size:.0%}" if size else "—"
+            lines.append(f"| {sec} | {size} | {hit} | {rate} |")
         lines += [
             "",
-            f"代表企业口径：{len(names_all)} 家里有源 **{len(cov_ind)}**"
-            f"（{len(cov_ind) / len(names_all):.0%}）；核心池没有的 {len(extra)} 家里有源 {len(extra_cov)} 家。",
-            f"两池合计目标 **{len(union)}** 家，已覆盖 **{len(union_cov)}**"
-            f"（{len(union_cov) / len(union):.0%}）。",
+            f"合计 {total_rows} 行，有覆盖 **{hit_rows}**（{hit_rows / total_rows:.0%}），"
+            f"零覆盖 {total_rows - hit_rows}。",
+            "",
+            f"代表企业共 {metrics['industry_companies']} 家里有源 **{metrics['industry_companies_covered']}** 家，"
+            f"核心池以外的 {metrics['industry_only']} 家里有源 {metrics['industry_only_covered']} 家。",
+            f"两池合计目标 **{metrics['union_targets']}** 家，已覆盖 **{metrics['union_covered']}**"
+            f"（{metrics['union_covered'] / metrics['union_targets']:.0%}）。",
         ]
     reasons = uncovered_reasons(targets, matched, load_careers() if careers is None else careers)
     if reasons:
@@ -264,21 +273,13 @@ def main() -> int:
     covered = sum(1 for k, v in matched.items() if v and k not in blocked)
     exit_code = 0 if args.min_coverage is None or (total and covered / total >= args.min_coverage) else 1
     if args.json:
-        ind = load_industries()
-        rows = hit = 0
-        comp = companies
-        for _sec, lines_ in ind.items():
-            for _line, names in lines_.items():
-                rows += 1
-                if any(match_targets({"sectors": {"x": [str(n)]}}, comp).get(str(n)) for n in names):
-                    hit += 1
         print(json.dumps({"targets": total, "covered": covered, "blocked": len(blocked),
                           "sources": len({s.id for s in sources}),
-                          "companies": len(companies), "aggregator_companies": len(aggregator), "industry_rows": rows,
+                          "companies": len(companies), "aggregator_companies": len(aggregator),
                           "official_covered": len(channels["official"]),
                           "aggregator_covered": len(channels["aggregator"]),
                           "overlap_covered": len(channels["overlap"]),
-                          "industry_covered": hit,
+                          **industry_coverage(targets, matched, companies),
                           "uncovered_reasons": uncovered_reasons(targets, matched, careers)}, ensure_ascii=False))
         return exit_code
     print(render(targets, matched, jobs, companies, aggregator, careers, channels), end="")
