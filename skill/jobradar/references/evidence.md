@@ -20,3 +20,9 @@
 - `missing_companies` 表示未匹配主体，`no_matching_jobs` 表示本次无匹配，`ambiguous_companies` 需确认主体。不要根据汇总字段 `not_found` 断言公司未收录。
 - 引用每家的关键原句与链接，标明归纳和样本局限。`requirements` 为空仍需读 `description`。正文缺失、职位名称相近、样本数量不均时不要猜测门槛高低。
 - 实习与校招默认过滤明确的一线门店及房产经纪标题。找此类岗位显式设 `include_frontline=true`，不要与 `exclude_store=true` 同用。解释 `frontline_filter` 的范围。全文检索的排除数量为空时保留未知。
+
+## 哪些数据源最近抓取失败
+
+- 用 `data_status(last_status="failed", include_companies=true)`，或 `jobradar sources --last-status failed --include-companies --summary`。这是快照中各来源最近一次尝试的状态。指定时间范围时再核对 `last_run`，不能当作某天运行的统计。已恢复的来源不列入本次失败。`rejected` 是未采纳结果，`stale` 检查距最近成功的时长，三者不可相加。
+- 按受影响的可见记录数优先展示。默认最多十个来源，`omitted_sources` 为其余数量。要列全来源可用 `verbose=true`，CLI 去掉 `--summary`。核对具体来源传完整 `source_id`，按企业查用 `company`。
+- 每个来源最多列五家关联公司，`omitted_companies` 为省略数。关联取自历史岗位，`records` 含已过期记录，`visible` 只排除已关闭和截止日已过的记录。共享来源要保留归属限制，空列表写“未找到关联公司”。无法据此判断企业目前是否招人。

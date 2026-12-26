@@ -737,15 +737,11 @@ def cmd_trends(args):
 
 def cmd_sources(args):
     with _open("jobs") as conn:
-        rows = q.data_status(conn, now=now_ts())
-        if getattr(args, "problems", False):
-            # 排障用：只看「上次没成功」或「过期」的源（rejected 会一直挂着旧岗位，值得盯）
-            rows = [r for r in rows if r["stale"] or r.get("last_status") != "ok"]
-        if getattr(args, "summary", False):
-            payload = envelope(conn, [], **q.data_status_summary(rows))
-        else:
-            payload = envelope(conn, rows, failing=[r["source_id"] for r in rows if r["stale"]])
-        _emit(args, payload)
+        rows, meta = q.status_report(conn, now=now_ts(), verbose=not args.summary,
+                                     company=args.company, last_status=args.last_status,
+                                     source_id=args.source_id, problems_only=args.problems,
+                                     include_companies=args.include_companies)
+        _emit(args, envelope(conn, rows, **meta))
 
 
 def _quick_status():
@@ -1110,6 +1106,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     add("stats", cmd_stats, "覆盖率：目标公司的日历覆盖、JD 覆盖、岗位与正文数量")
     sp = add("sources", cmd_sources, "各数据源的抓取状态与新鲜度")
+    sp.add_argument("--company", help="按快照中与公司关联的记录核对来源，不推断公司归属")
+    sp.add_argument("--source-id", help="按来源 ID 精确匹配")
+    sp.add_argument("--last-status", choices=["ok", "failed", "rejected"], help="按来源最近一次尝试筛选")
+    sp.add_argument("--include-companies", action="store_true", help="每个来源附最多五家关联公司及省略数")
     sp.add_argument("--problems", action="store_true", help="只看上次未成功或已过期的源")
     sp.add_argument("--summary", action="store_true", help="计数与影响岗位最多的10个异常来源")
     sp = add("doctor", cmd_doctor, "检查本地数据是否存在、是否过期")

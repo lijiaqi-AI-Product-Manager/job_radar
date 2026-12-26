@@ -311,16 +311,19 @@ def company_trend(company: str, step_days: int = 7, contains: bool = False,
 
 
 @server.tool()
-def data_status(verbose: bool = False) -> dict:
-    """各来源状态与新鲜度。默认只给计数及影响岗位最多的10个异常来源，
-    omitted_problems说明未展开数量；需要完整逐源明细时传verbose=True。"""
+def data_status(verbose: bool = False, company: str | None = None, source_id: str | None = None,
+                last_status: Literal["ok", "failed", "rejected"] | None = None,
+                problems_only: bool = False, include_companies: bool = False) -> dict:
+    """默认返回计数与最多十个异常来源。按当前快照各来源最近一次尝试筛选，非当天采集报告。
+    可指定 company、source_id 或 last_status。include_companies 为每个来源给出最多五家与历史记录
+    有关联的公司，omitted_companies 为省略数，无法归属留空。指定公司后只统计其可见记录。
+    筛选时 results 默认最多十个来源，omitted_sources 为省略数，verbose 可展开全部来源。"""
     def run():
         with db("jobs") as conn:
-            rows = q.data_status(conn, now=now_ts())
-            summary = q.data_status_summary(rows, limit=None if verbose else 10)
-            if verbose:
-                return envelope(conn, rows, **{k:v for k,v in summary.items() if k not in {"problems", "omitted_problems"}})
-            return envelope(conn, [], **summary)
+            rows, meta = q.status_report(conn, now=now_ts(), verbose=verbose, company=company, source_id=source_id,
+                                         last_status=last_status, problems_only=problems_only,
+                                         include_companies=include_companies)
+            return envelope(conn, rows, **meta)
     return _guard(run)
 
 

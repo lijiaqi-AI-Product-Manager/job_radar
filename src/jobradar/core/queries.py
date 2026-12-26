@@ -1294,6 +1294,72 @@ def data_status_summary(rows, *, limit=10) -> dict:
     }
 
 
+def _source_error_kind(error):
+    """Avoid passing arbitrary crawler diagnostics or URLs into a conversation."""
+    if not error:
+        return None
+    for code in ("ReadTimeout", "ConnectTimeout", "ConnectError", "TimeoutError", "HTTPStatusError",
+                 "empty result", "job count dropped", "budget exceeded"):
+        if code.casefold() in error.casefold():
+            return code
+    return "source_error"
+
+
+def status_report(conn, *, now, verbose=False, company=None, source_id=None, last_status=None,
+                  problems_only=False, include_companies=False):
+    """Latest observation per source, optionally scoped to recorded company associations."""
+    _company_parameter(company)
+    if source_id is not None and (not isinstance(source_id, str) or not source_id.strip()):
+        raise ValueError("source_id 必须是完整来源 ID")
+    if last_status is not None and last_status not in ("ok", "failed", "rejected"):
+        raise ValueError("last_status 请选择 ok、failed 或 rejected")
+    if any(type(v) is not bool for v in (problems_only, include_companies, verbose)):
+        raise ValueError("problems_only、include_companies 和 verbose 必须是布尔值")
+    scope = {"last_status": last_status, "company": company, "source_id": source_id,
+             "problems_only": problems_only, "association": "recorded_jobs"}
+    rows = [{**row, "error": _source_error_kind(row.get("error"))}
+            for row in data_status(conn, now=now)
+            if (not source_id or source_id == row["source_id"])
+            and (not last_status or row["last_status"] == last_status)
+            and (not problems_only or row["stale"] or row["last_status"] != "ok")]
+    match = resolve_company(conn, company) if company else None
+    if (include_companies or match is not None) and rows:
+        clause, args = _company_sql(match) if match is not None else ("1", [])
+        by_id = {row["source_id"]: row for row in rows}
+        totals = Counter()
+        for row in rows:
+            row.update(companies=[], omitted_companies=0)
+        sql = (
+            "SELECT j.source_id, c.name, COUNT(*) AS records,"
+            " SUM(j.closed_at IS NULL AND (j.apply_end IS NULL OR j.apply_end>=?)) AS visible"
+            " FROM job j JOIN company c ON c.id=j.company_id"
+            f" WHERE {clause} AND j.source_id IN (SELECT value FROM json_each(?))"
+            " GROUP BY j.source_id, c.id ORDER BY j.source_id, visible DESC, records DESC, c.name")
+        for sid, name, records, visible in conn.execute(sql, (shanghai_date(now), *args, json.dumps(list(by_id)))):
+            totals[sid] += visible
+            if len(by_id[sid]["companies"]) < 5:
+                by_id[sid]["companies"].append({"company": name, "records": records, "visible": visible})
+            else:
+                by_id[sid]["omitted_companies"] += 1
+        if match is not None:
+            rows = [row for row in rows if row["source_id"] in totals]
+            for row in rows:
+                row["open_jobs"] = totals[row["source_id"]]
+    scoped = bool(company or source_id or last_status or problems_only or include_companies)
+    summary = data_status_summary(rows, limit=None if verbose else 10)
+    if match is not None:
+        summary["company_match"] = match.as_meta()
+    if not scoped and not verbose:
+        return [], summary
+    if scoped:
+        rows.sort(key=lambda row: (-row["open_jobs"], row["source_id"]))
+        summary.update(scope=scope, omitted_sources=0 if verbose else max(0, len(rows) - 10))
+    if verbose:
+        summary.pop("problems", None)
+        summary.pop("omitted_problems", None)
+    return rows if verbose else rows[:10], summary
+
+
 def source_freshness(rows, *, limit=10) -> dict:
     """整体快照时间不能代表每个源都已刷新；返回有界的源级新鲜度摘要。"""
     stale = sorted((r for r in rows if r["stale"]),
