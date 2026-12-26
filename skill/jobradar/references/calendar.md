@@ -1,0 +1,29 @@
+# 招聘日历与时间
+
+## 先确定在问哪种日期
+
+| 用户意图 | 调用与判据 |
+|---|---|
+| 具体岗位何时截止 | `search_jobs` 或 `get_job` 的 `apply_end`，有时刻按原文，只有日期就保留日期粒度 |
+| 集团、品牌、批次或投递入口 | `calendar` 的 `group` 查集团，`company` 查公司或产品，`project_type` 查项目，如秋招或实习 |
+| 指定某天的网申窗口 | `calendar(open_on="YYYY-MM-DD")`。仅要已知完整窗口时同时设 `confirmed_open_only=true` |
+| 本周收录、重新开放、发生变化、确认下架 | `recent_changes` 依次用 `types` 里的 `open`、`reopen`、`change`、`close` |
+| 某时段首次收录的职类 | `new_jobs_by_category` 的 `n` 以当前职类归组，`total` 是职类数。单列未分类 |
+| 招聘规模变化 | `company_trend` 的采样日及 `open` 记录数，报告覆盖起止与采样间隔。不要换算成招聘人数 |
+
+时间按北京时间理解。相对日期换成具体年月日后再说清区间。默认检索隐藏已经明确截止的记录，截止当天保留，未知日期留空。问历史岗位才开 `include_closed`，历史日历用 `include_expired`。截至本周末和本周内是不同范围。筛选快截止用 `deadline_before`，有下界再给 `deadline_after`。仅按 `sort_by=deadline` 排序仍会在末尾看到未知日期。
+
+## 日历能证明什么
+
+- 每条按项目或批次解释。给出 `source` 的名称及链接、`as_of` 核实日期和 `apply_url`。社招板可能汇集大量岗位，不能按校招批次讲。
+- `origin=manual` 源自人工整理，`auto` 来自岗位汇总。检查 `field_evidence` 和 `deadline_scope`。`job_evidence` 只支持岗位样本日期。即使最早截止日已过，仍不能判定整批结束。高校公告的展示期限、备注中的旧日期、采集的 `observed_from/to` 均不能代替企业网申时间。
+- `has_window=true` 表示起止至少有一端。`open_on` 默认包含未知窗口。读 `window_status` 和 `window_counts`，后者仅统计返回页。完整日期范围不能证明系统还接受申请。
+- `jd_status=linked` 时用 `jd_company` 继续查岗位。`blocked` 时给出可确认的日历事实、原入口及 `hint` 的限制，不尝试绕过访问限制。
+- 城市、届次、方向、截止日可能缺失。筛选为空时先说明哪些字段限制了命中，再单列去掉该字段后的补查。`advice` 的含义要带给用户。
+
+## 时间窗口
+
+- `period` 可选 `today`、`yesterday`、`this_week`、`last_week`、`this_month`、`last_month`。周一零点起算，当前周期只算到查询时刻。CLI 用连字符，例如 `--period this-week`。
+- 最近七天用滚动 `days=7`。指定日期用 `start_date` 与 `end_date`，含两端。三种方式互斥。说明实际的 `window` 和数据截至时间，快照晚于事件不代表原文有更新。
+- `first_seen` 只说明首次观测。`last_seen` 只说明最近观测。追问“企业什么时候发布”须有企业发布日期或明确原文。找不到则说缺少发布日期，不能用观测时间代替。
+- `close` 是系统确认时点，连续成功采集缺席才会确认。历史窗没有事件、公司未收录、没有符合的当前岗位分开答。不能用两次搜索自行拼接变更记录。

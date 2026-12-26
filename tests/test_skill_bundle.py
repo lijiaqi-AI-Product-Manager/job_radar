@@ -116,3 +116,21 @@ def test_partial_source_checkout_cannot_replace_bundle(bundle, tmp_path):
     with pytest.raises(ValueError):
         bundle.package(out)
     assert previous == out.read_bytes()
+
+def test_entry_routes_all_registered_tools_to_importable_instructions(bundle):
+    import ast
+    import re
+
+    tools = set()
+    module = ast.parse((ROOT / "src/jobradar/mcp_server.py").read_text(encoding="utf8"))
+    for node in module.body:
+        if isinstance(node, ast.FunctionDef) and any(ast.unparse(item) == "server.tool()" for item in node.decorator_list):
+            tools.add(node.name)
+    entry = bundle.collect_files()["SKILL.md"].decode()
+    assert tools and tools <= set(re.findall(r"`([a-z_]+)`", entry))
+    assert "references/calendar.md" in entry and "references/evidence.md" in entry
+
+
+def test_user_entrypoint_does_not_require_a_frontend_or_file_delivery(bundle):
+    for name, data in bundle.collect_files().items():
+        assert b"--format html" not in data and b"--output " not in data, name

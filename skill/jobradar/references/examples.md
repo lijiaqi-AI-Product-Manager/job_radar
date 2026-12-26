@@ -1,6 +1,6 @@
 # 从提问到交付
 
-## “本科，先看快截止的上海实习，给我一页英文清单”
+## “本科，先看快截止的上海实习，用英文列出来”
 
 先调用 `search_jobs` 读取结构化字段。MCP 参数示例：
 
@@ -12,12 +12,6 @@
 
 ```bash
 jobradar search --city 上海 --type intern --degree 本科 --sort-by deadline --lang en --format text --limit 10
-```
-
-用户明确需要网页且平台支持本地执行和交付文件时，用相同条件导出。文件只包含本次搜索返回的候选，另行补查的岗位不会自动加入。确认文件生成且用户能访问后再给链接。若文件名已存在就另选新名称。
-
-```bash
-jobradar search --city 上海 --type intern --degree 本科 --sort-by deadline --lang en --format html --limit 10 --output shortlist.html
 ```
 
 ## 同一意图的八种表达
@@ -64,7 +58,7 @@ jobradar compare 阿里巴巴 字节跳动 --category 算法 --per-company 8
 
 只有 `company_match.match=none` 才说明该名称未收录；匹配为 exact/alias/contains 但结果为空，只能说明当前筛选无匹配。`compare` 的 `missing_companies`、`no_matching_jobs` 与 `ambiguous_companies` 分别解释，不能仅凭 `not_found` 判断未收录。
 
-列表里的 `returned` 是返回条数，`total` 是本次筛选总记录数；`truncated=true` 表示只返回了样本，不能把样本数当总数。
+列表里的 `returned` 是返回条数，`total` 是本次筛选总量，要按 `count_unit` 说明记录或分组；`truncated=true` 表示只返回了样本，不能把样本数当总数。
 
 ## 严格比较同一城市、届次和招聘类型
 

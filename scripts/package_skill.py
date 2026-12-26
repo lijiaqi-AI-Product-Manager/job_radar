@@ -13,7 +13,9 @@ SKILL = ROOT / "skill/jobradar"
 
 FILES = (
     "SKILL.md",
+    "references/calendar.md",
     "references/candidate-workflow.md",
+    "references/evidence.md",
     "references/examples.md",
     "references/fields.md",
     "references/setup.md",

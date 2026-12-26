@@ -1,0 +1,22 @@
+# 判断证据与补查
+
+## 先辨认失败发生在哪一步
+
+1. 没有可执行工具或返回 `error` 时说明限制，先修复接入。不可用、调用失败与零命中分开回答。
+2. 检查 `company_match.match`。`exact` 或 `alias` 表示确定主体。`contains` 说明子串命中，核对 `matched`。仅用户要求模糊范围时传 `contains=true`。`ambiguous` 展示候选供辨认，`none` 只说明此名称在本库未匹配，不代表该公司停止招聘。
+3. 确认主体但筛选无结果时检查 `empty_reason`、`category_match` 和 `filter_coverage`。职类按标题归类，缺失时用 `keyword` 查标题，再用 `text` 查正文线索，空格分词要求全部命中。保留原请求中其余条件，说明补查范围变化。不要用技能词命中代替资格判断。
+4. 有结果也要读 `hints`。届次和日期缺失可能使部分记录落在筛选外。有意保留未知届次时传 `include_unknown_grad_year=true`，按 `grad_year_match` 拆开说明。`unit=records` 是原记录口径，与折叠组数分开。未计算的数量保留未知。
+
+## 来源、岗位与时间分开核对
+
+- 只查官方具体岗位用 `source_kind=official` 和 `record_kind=position`。只看启用配置加 `source_state=enabled`。`aggregator` 保留公开聚合出处，`recruitment_notice` 按公告计，一则可能含多个岗位。`unknown` 不能靠名称猜测。租户重叠或别名合并时不能直接相加。
+- 用户要最近仍出现的记录时传 `observed_only=true`，要求启用来源在过去 48 小时内成功采集且该条在最近成功采集中出现。`sort_by=recent` 只按最近观测排序。即使观测很新，也须分别检查截止时间、正文和入口。
+- 先看 `closed_at`、`apply_end`，再看 `source_enabled`、`source_last_ok`、`last_seen` 和 `availability`。来源停用、过旧、状态未知、最近一次成功时没再见到，都标明原因并当作待核实的历史记录。缺席一次不能直接判定下架。
+- `snapshot_stale=true` 才表示快照整体过旧。若只有 `stale=true`，读个别岗位的限制和 `source_warnings`。`data_status` 默认仅展开部分异常，查单个来源才考虑 `verbose=true`。合规复核日期、正文观测时间、列表观测时间分开引用。
+
+## 同一条件下比较
+
+- 用 `compare_roles`，保留城市、招聘类型、届次、学历、来源和排除项。每家公司按 `per_company` 说明实际样本量。对比默认逐条，搜索默认折叠。要统一展示口径应显式指定相同的 `dedupe`。只比较已展示的几条则直接用 `get_job`，避免混入新样本。
+- `missing_companies` 表示未匹配主体，`no_matching_jobs` 表示本次无匹配，`ambiguous_companies` 需确认主体。不要根据汇总字段 `not_found` 断言公司未收录。
+- 引用每家的关键原句与链接，标明归纳和样本局限。`requirements` 为空仍需读 `description`。正文缺失、职位名称相近、样本数量不均时不要猜测门槛高低。
+- 实习与校招默认过滤明确的一线门店及房产经纪标题。找此类岗位显式设 `include_frontline=true`，不要与 `exclude_store=true` 同用。解释 `frontline_filter` 的范围。全文检索的排除数量为空时保留未知。
