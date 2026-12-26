@@ -172,3 +172,47 @@ def test_built_descriptions_must_match_source(root, drift):
             module().validate_artifacts(root, root, "1.2.3")
     else:
         module().validate_artifacts(root, root, "1.2.3")
+
+
+@pytest.mark.parametrize("drift", [None, "digest", "previous", "count_day", "manifest", "counter"])
+def test_version_two_proof_is_pinned_to_both_archives(root, drift):
+    import hashlib
+
+    mod = module()
+    snapshot = mod.validate(root, "1.2.3")
+    snapshot.update(manifest_sha256="a" * 64, previous={"generation": "1" * 20, "manifest_sha256": "b" * 64},
+                    count_as_of="2026-11-05")
+    proof = {
+        "version": 2,
+        "snapshot_generation": snapshot["generation"],
+        "previous_generation": "2" * 20 if drift == "previous" else snapshot["previous"]["generation"],
+        "manifest_sha256": "c" * 64 if drift == "manifest" else snapshot["manifest_sha256"],
+        "previous_manifest_sha256": snapshot["previous"]["manifest_sha256"],
+        "data_as_of": snapshot["data_as_of"],
+        "count_as_of": "2026-11-06" if drift == "count_day" else snapshot["count_as_of"],
+        "all_preserved": True,
+        "statistics": dict(snapshot),
+        "preservation": dict.fromkeys(("missing_ids", "changed_first_seen", "lost_or_changed_events",
+                                       "missing_jd_links", "changed_unrefreshed_job_rows", "changed_job_identity",
+                                       "changed_unrefreshed_text_rows", "added_unrefreshed_jobs"), 0),
+    }
+    if drift == "counter":
+        proof["preservation"]["changed_unrefreshed_text_rows"] = 1
+    raw = json.dumps(proof).encode()
+    snapshot["preservation_sha256"] = hashlib.sha256(raw).hexdigest()
+
+    def respond(request):
+        if "/contents/" in request.url.path:
+            encoded = base64.b64encode((root / "README.md").read_bytes()).decode()
+            return httpx.Response(200, json={"encoding": "base64", "content": encoded})
+        if "/releases/tags/" in request.url.path:
+            encoded = base64.b64encode(json.dumps({"generation": snapshot["generation"]}).encode()).decode()
+            return httpx.Response(200, json={"body": "<!--jobradar-snapshot:" + encoded + "-->"})
+        return httpx.Response(200, content=raw + (b" " if drift == "digest" else b""))
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        if drift:
+            with pytest.raises(ValueError):
+                mod.verify_online(root, snapshot, client)
+        else:
+            mod.verify_online(root, snapshot, client)
