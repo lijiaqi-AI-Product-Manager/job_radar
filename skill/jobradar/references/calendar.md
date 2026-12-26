@@ -33,6 +33,14 @@ CLI 的同名选项用连字符，例如 `--source-date-kind published --sort-by
 `notice` 属于公告，`unverified` 是口径待核对，`missing` 是没有来源日期。未知不等于没有发布。
 补查这几类时另列，不能把它们计入用户要求的发布数量。按来源日期排序而没有限定日期时，缺失排最后。
 
+## “最近三天哪些公司下架了校招岗位？”
+
+调用 `recent_changes(days=3, types=["close"], recruit_type="campus", by="company")`，
+等价命令为 `jobradar diff --days 3 --types close --type campus --by company`。公司和招聘类型采用岗位当前记录，
+不能断言事件发生时的标签完全相同。`total` 按公司计，`matching_events` 为全部匹配事件次数，
+`distinct_jobs` 为涉及的不同记录数。岗位重开后再次下架可能产生多次事件。按公司看 `by_type` 和 `latest_event_at`。
+用户要具体链接时保留公司、类型、时间、事件名，移除 `by` 后查明细。返回受限时说明只列了部分公司。
+
 ## 时间窗口
 
 - `period` 可选 `today`、`yesterday`、`this_week`、`last_week`、`this_month`、`last_month`。周一零点起算，当前周期只算到查询时刻。CLI 用连字符，例如 `--period this-week`。

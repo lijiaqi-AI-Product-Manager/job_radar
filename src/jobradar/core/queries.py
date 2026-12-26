@@ -110,7 +110,7 @@ def lookback_since(days, *, now=None):
 def _filter_domains(grad_year=None, recruit_type=None):
     if grad_year is not None and (not isinstance(grad_year, int) or isinstance(grad_year, bool) or not 1000 <= grad_year <= 9999):
         raise ValueError("grad_year 必须是四位年份")
-    if recruit_type is not None and recruit_type not in {"campus", "intern", "social"}:
+    if recruit_type is not None and recruit_type not in ("campus", "intern", "social"):
         raise ValueError("recruit_type 必须是 campus、intern 或 social")
 
 
@@ -995,28 +995,33 @@ def event_window(*, days=None, period=None, start_date=None, end_date=None, now=
 
 
 def change_report(conn, *, company=None, days=None, period=None, start_date=None, end_date=None,
-                  types=None, by=None, limit=200, contains=False, now=None):
-    """One selection contract for both event tools, the CLI and documented examples."""
-    if by not in (None, "category"):
-        raise ValueError("by 仅支持 category")
+                  types=None, by=None, limit=200, contains=False, now=None, recruit_type=None):
+    """Group after filtering. The event log retains IDs, not a copy of old job fields."""
+    if by not in (None, "category", "company"):
+        raise ValueError("by 仅支持 category 或 company")
     window = event_window(days=days, period=period, start_date=start_date, end_date=end_date, now=now)
     bounds = {key: window[key] for key in ("since", "until")}
-    meta = {**bounds, "window": window}
+    meta = {**bounds, "window": window, "classification_basis": "current_record"}
+    if recruit_type is not None:
+        meta["recruit_type"] = recruit_type
+    if by:
+        meta["by"] = by
     if by == "category":
         if types is not None and types not in (["open"], ("open",)):
             raise ValueError("按职类统计只计算首次收录的 open 事件。要查其他事件，请移除 --by category")
-        meta.update(by=by, count_unit="categories")
-        rows = new_jobs_by_category(conn, company=company, limit=limit, contains=contains, meta=meta, **bounds)
+        meta["count_unit"] = "categories"
+        rows = new_jobs_by_category(conn, company=company, limit=limit, contains=contains,
+                                    recruit_type=recruit_type, meta=meta, **bounds)
     else:
-        meta["count_unit"] = "events"
-        rows = recent_changes(conn, company=company, types=types, limit=limit, contains=contains, meta=meta, **bounds)
+        meta["count_unit"] = "companies" if by else "events"
+        rows = recent_changes(conn, company=company, types=types, limit=limit, contains=contains,
+                              recruit_type=recruit_type, by_company=by == "company", meta=meta, **bounds)
     return rows, meta
 
 
-def recent_changes(conn, *, since, until=None, company=None, types=None, limit=200,
-                   contains=False, meta=None) -> list[dict]:
-    positive(limit)
+def _event_scope(conn, since, until, company, contains, recruit_type, types, meta):
     _company_parameter(company)
+    _filter_domains(recruit_type=recruit_type)
     if types is not None and (not isinstance(types, (list, tuple)) or not types
             or any(not isinstance(t, str) or t not in EVENT_TYPES for t in types)):
         raise ValueError("types 必须是非空列表，可用 open、close、change、reopen；下架使用 close")
@@ -1024,6 +1029,12 @@ def recent_changes(conn, *, since, until=None, company=None, types=None, limit=2
     if until is not None:
         where.append("e.ts <= ?")
         args.append(until)
+    if recruit_type is not None:
+        where.append("j.recruit_type = ?")
+        args.append(recruit_type)
+    if meta is not None:
+        for field in ("company_match", "distinct_jobs", "matching_events"):
+            meta.pop(field, None)
     if company:
         match = resolve_company(conn, company, contains=contains)
         clause, company_args = _company_sql(match)
@@ -1032,57 +1043,73 @@ def recent_changes(conn, *, since, until=None, company=None, types=None, limit=2
         if meta is not None:
             meta["company_match"] = match.as_meta()
     if types:
-        where.append(f"e.type IN ({','.join('?' * len(types))})")
-        args += list(types)
-    sql = f"""SELECT e.ts, e.type, e.job_id, e.diff, c.name AS company, j.title, j.url, j.source_id, j.recruit_type
-              FROM job_event e JOIN job j ON j.id = e.job_id JOIN company c ON c.id = j.company_id
-              WHERE {' AND '.join(where)} ORDER BY e.ts DESC, e.id DESC LIMIT ?"""
+        values = list(dict.fromkeys(types))
+        where.append(f"e.type IN ({','.join('?' * len(values))})")
+        args += values
+    return (" FROM job_event e JOIN job j ON j.id = e.job_id JOIN company c ON c.id = j.company_id"
+            " WHERE " + " AND ".join(where)), args
+
+
+def _event_counts(meta, total, returned, matching_events):
+    if meta is not None:
+        meta.update(total=total, returned=returned, truncated=total > returned, matching_events=matching_events)
+
+
+def recent_changes(conn, *, since, until=None, company=None, types=None, limit=200,
+                   contains=False, meta=None, recruit_type=None, by_company=False) -> list[dict]:
+    positive(limit)
+    scope, args = _event_scope(conn, since, until, company, contains, recruit_type, types, meta)
     out = []
+    if by_company:
+        sql = """SELECT c.name AS company, COUNT(*) AS n, COUNT(DISTINCT e.job_id) AS distinct_jobs,
+                  MAX(e.ts) AS latest_event_at, SUM(e.type='open') AS n_open, SUM(e.type='close') AS n_close,
+                  SUM(e.type='change') AS n_change, SUM(e.type='reopen') AS n_reopen,
+                  COUNT(*) OVER () AS groups_total, SUM(COUNT(*)) OVER () AS events_total,
+                  SUM(COUNT(DISTINCT e.job_id)) OVER () AS jobs_total""" + scope
+        sql += " GROUP BY c.id ORDER BY n DESC, c.name LIMIT ?"
+        total = events = jobs = 0
+        for row in conn.execute(sql, [*args, limit]):
+            total, events, jobs = row["groups_total"], row["events_total"], row["jobs_total"]
+            item = {key: row[key] for key in ("company", "n", "distinct_jobs", "latest_event_at")}
+            item["by_type"] = {k: row["n_" + k] for k in sorted(EVENT_TYPES) if row["n_" + k]}
+            out.append(item)
+        _event_counts(meta, total, len(out), events)
+        if meta is not None:
+            meta["distinct_jobs"] = jobs
+        return out
+
     from jobradar.source_catalog import catalog
 
+    sql = """SELECT e.ts, e.type, e.job_id, e.diff, c.name AS company, j.title, j.url,
+                    j.source_id, j.recruit_type""" + scope + " ORDER BY e.ts DESC, e.id DESC LIMIT ?"
     sources = catalog()
     for r in conn.execute(sql, [*args, limit]):
         d = dict(r)
         d["diff"] = json.loads(d["diff"]) if d["diff"] else None
-        _annotate_url(d, sources.get(d["source_id"], {}))
+        info = sources.get(d["source_id"], {})
+        _annotate_url(d, info)
+        d.update(_source_fields(info))
         out.append(d)
     if meta is not None:
-        total = conn.execute("SELECT COUNT(*) FROM (" + sql.rsplit(" ORDER BY", 1)[0] + ")", args).fetchone()[0]
-        meta.update(total=total, returned=len(out), truncated=total > len(out))
+        total = len(out) if len(out) < limit else conn.execute("SELECT COUNT(*)" + scope, args).fetchone()[0]
+        _event_counts(meta, total, len(out), total)
     return out
 
 
 def new_jobs_by_category(conn, *, since, until=None, limit=20, company=None, contains=False,
-                         meta=None) -> list[dict]:
-    """since 之后新开（open 事件）的岗位按职类计数；没有职类的归到「未分类」。
-
-    回答"最近哪类职位新增最多"。只统计首次出现（open），不含重开（reopen）。
-    company 过滤此前被静默忽略（`diff --by category --company X` 把全库数字当成 X 的，
-    2026-10-24 外部评审 P0），现在会真的按公司统计。
-    """
+                         meta=None, recruit_type=None) -> list[dict]:
+    """Aggregate first observations using the current category. Reopens are separate."""
     positive(limit)
-    _company_parameter(company)
-    where, args = ["e.type = 'open'", "e.ts >= ?"], [since]
-    if until is not None:
-        where.append("e.ts <= ?")
-        args.append(until)
-    join = ""
-    if company:
-        match = resolve_company(conn, company, contains=contains)
-        clause, company_args = _company_sql(match)
-        join = " JOIN company c ON c.id = j.company_id"
-        where.append(clause)
-        args += company_args
-        if meta is not None:
-            meta["company_match"] = match.as_meta()
-    sql = f"""SELECT COALESCE(NULLIF(j.category, ''), '未分类') AS category, COUNT(*) AS n
-           FROM job_event e JOIN job j ON j.id = e.job_id{join}
-           WHERE {' AND '.join(where)}
-           GROUP BY category ORDER BY n DESC, category LIMIT ?"""
-    out = [{"category": r["category"], "n": r["n"]} for r in conn.execute(sql, (*args, limit))]
-    if meta is not None:
-        total = conn.execute("SELECT COUNT(*) FROM (" + sql.rsplit(" ORDER BY", 1)[0] + ")", args).fetchone()[0]
-        meta.update(total=total, returned=len(out), truncated=total > len(out))
+    scope, args = _event_scope(conn, since, until, company, contains, recruit_type, ["open"], meta)
+    sql = """SELECT COALESCE(NULLIF(j.category, ''), '未分类') AS category, COUNT(*) AS n,
+                    COUNT(*) OVER () AS groups_total, SUM(COUNT(*)) OVER () AS events_total""" + scope
+    sql += " GROUP BY 1 ORDER BY n DESC, 1 LIMIT ?"
+    out = []
+    total = events = 0
+    for row in conn.execute(sql, [*args, limit]):
+        out.append({"category": row["category"], "n": row["n"]})
+        total, events = row["groups_total"], row["events_total"]
+    _event_counts(meta, total, len(out), events)
     return out
 
 

@@ -698,7 +698,7 @@ def cmd_diff(args):
         rows, meta = q.change_report(
             conn, days=args.days, period=args.period.replace("-", "_") if args.period else None,
             start_date=args.start_date, end_date=args.end_date, company=args.company, by=args.by,
-            types=args.types.split(",") if args.types is not None else None,
+            recruit_type=args.type, types=args.types.split(",") if args.types is not None else None,
             limit=args.limit, contains=args.contains, now=now_ts())
         _company_note(args.company, meta.get("company_match"))
         _emit(args, envelope(conn, rows, **meta))
@@ -1063,7 +1063,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--company", help="公司名；与 --by 一起用时会真的只统计这家公司")
     sp.add_argument("--contains", action="store_true", help="--company 按子串匹配")
     sp.add_argument("--types", help="逗号分隔：open,close,change,reopen")
-    sp.add_argument("--by", choices=["category"], help="按维度聚合：category = 新增岗位按职类统计")
+    sp.add_argument("--type", choices=["campus", "intern", "social"], help="按当前记录的招聘类型筛选事件")
+    sp.add_argument("--by", choices=["category", "company"], help="按职类汇总首次收录，或按公司汇总指定事件")
     sp.add_argument("--limit", type=int, default=200)
 
     sp = add("compare", cmd_compare, "取多家公司同类岗位的 JD 原文，供对比")

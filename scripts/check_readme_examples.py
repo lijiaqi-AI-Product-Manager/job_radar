@@ -70,7 +70,7 @@ def _query(arguments, jobs, texts, calendar, *, meta=None):
         events, info = q.change_report(
             jobs, days=arguments.days, period=arguments.period.replace("-", "_") if arguments.period else None,
             start_date=arguments.start_date, end_date=arguments.end_date, company=arguments.company,
-            contains=arguments.contains, limit=arguments.limit, by=arguments.by,
+            contains=arguments.contains, recruit_type=arguments.type, limit=arguments.limit, by=arguments.by,
             types=arguments.types.split(",") if arguments.types is not None else None)
         meta.update(info)
         return len(events)
