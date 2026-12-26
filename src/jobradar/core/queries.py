@@ -1164,27 +1164,47 @@ def compare_roles(jobs_conn, text_conn, companies, category=None, *, keyword=Non
     return out
 
 
-def get_job(jobs_conn, text_conn, job_id) -> dict | None:
-    """单个岗位详情（含已下架的）。text_conn 为 None 表示用户没下载 JD 库，原文字段为 None。"""
-    row = jobs_conn.execute(
-        f"SELECT {_JOB_COLS} FROM job j JOIN company c ON c.id = j.company_id WHERE j.id = ?", (job_id,)
-    ).fetchone()
-    if row is None:
-        return None
-    d = _job_dict(row)
-    t = None
-    if text_conn is not None:
-        t = text_conn.execute(
-            "SELECT description, requirements, fetched_at FROM job_text WHERE job_id=?", (job_id,)
-        ).fetchone()
-    d["description"] = t["description"] if t else None
-    d["requirements"] = t["requirements"] if t else None
-    d["text_observed_at"] = t["fetched_at"] if t else None
-    _qualification_evidence(d, d["description"], d["requirements"], d["text_observed_at"])
+def get_jobs(jobs_conn, text_conn, job_ids, *, previous_as_of=None, meta=None) -> list[dict]:
+    """Read a displayed shortlist by ID. Keep a one-based map even for missing or repeated entries."""
+    if not isinstance(job_ids, (tuple, list)) or not 1 <= len(job_ids) <= 20:
+        raise ValueError("每次详情查询需提供 1 至 20 个岗位 ID")
+    if any(not isinstance(i, str) or not i.strip() or len(i) > 4096 or re.search(r"[\x00-\x1f\x7f]", i)
+           for i in job_ids):
+        raise ValueError("岗位 ID 须为原始非空文本，最多 4096 字符，不含控制字符")
+    if previous_as_of is not None:
+        try:
+            stamp = parse_ts(previous_as_of)
+            if stamp.strftime("%Y-%m-%dT%H:%M:%SZ") != previous_as_of:
+                raise ValueError
+        except (TypeError, ValueError):
+            raise ValueError("previous_as_of 请原样传入上轮查询的 data_as_of") from None
+    unique = list(dict.fromkeys(job_ids))
+    matched = {r["id"]: _job_dict(r) for r in jobs_conn.execute(
+        f"SELECT {_JOB_COLS} FROM job j JOIN company c ON c.id = j.company_id "
+        "WHERE j.id IN (SELECT value FROM json_each(?))", (json.dumps(unique),))}
+    rows = [matched[i] for i in unique if i in matched]
+    _annotate_qualifications(text_conn, rows, terms=(), with_text=True)
     from jobradar.source_catalog import catalog
 
-    d["source"] = catalog().get(d["source_id"], {"source_kind":"unknown", "record_kind":"unknown"}).copy()
-    return _source_annotations(jobs_conn, [d])[0]
+    sources = catalog()
+    for item in rows:
+        item["source"] = sources.get(item["source_id"], {"source_kind": "unknown", "record_kind": "unknown"}).copy()
+    if meta is not None:
+        positions = {row["id"]: index for index, row in enumerate(rows, 1)}
+        missing = [i for i in unique if i not in positions]
+        meta.update(found=not missing, requested=len(job_ids), returned=len(rows), missing_job_ids=missing,
+                    request_slots=[{"job_id": i, "result_position": positions.get(i)} for i in job_ids])
+        meta.pop("previous_as_of", None)
+        meta.pop("data_as_of_changed", None)
+        if previous_as_of is not None:
+            meta.update(previous_as_of=previous_as_of, data_as_of_changed=previous_as_of != data_as_of(jobs_conn))
+    return _source_annotations(jobs_conn, rows)
+
+
+def get_job(jobs_conn, text_conn, job_id) -> dict | None:
+    """单个岗位详情，保留已下架记录与缺失正文。"""
+    rows = get_jobs(jobs_conn, text_conn, [job_id])
+    return rows[0] if rows else None
 
 
 def data_as_of(conn) -> str | None:

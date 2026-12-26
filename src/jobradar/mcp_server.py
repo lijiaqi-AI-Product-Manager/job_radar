@@ -169,12 +169,15 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
 
 
 @server.tool()
-def get_job(job_id: str) -> dict:
-    """岗位详情，含 JD 原文（若已下载 JD 库）。job_id 来自 search_jobs 结果的 id。"""
+def get_job(job_id: str, also: list[str] | None = None, previous_as_of: str | None = None) -> dict:
+    """按上一轮实际展示的 id 读取详情，含已下架岗位和可用 JD 原文。不要按新排序复查旧序号。
+    追加 ID 放在 also 中，总计最多 20 个。按请求顺序去重，request_slots 按原顺序列出每个 ID 在
+    results 的位置（从 1 开始，缺失为 null）。可传上一轮 data_as_of 标记数据时间变化。"""
     def run():
         with db("jobs") as conn, db("text", required=False) as text_conn:
-            job = q.get_job(conn, text_conn, job_id)
-            return envelope(conn, [job] if job else [], found=job is not None)
+            meta = {}
+            rows = q.get_jobs(conn, text_conn, [job_id, *(also or [])], previous_as_of=previous_as_of, meta=meta)
+            return envelope(conn, rows, **meta)
     return _guard(run)
 
 
