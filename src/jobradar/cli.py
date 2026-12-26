@@ -686,7 +686,8 @@ def cmd_search(args):
 def cmd_show(args):
     with _open("jobs") as conn, _open("text", required=False) as text:
         meta = {}
-        rows = q.get_jobs(conn, text, [args.job_id, *args.also], previous_as_of=args.previous_as_of, meta=meta)
+        rows = q.get_jobs(conn, text, [args.job_id, *args.also], previous_as_of=args.previous_as_of,
+                          focus=args.focus, meta=meta)
         _emit(args, envelope(conn, rows, **meta))
 
 
@@ -1040,6 +1041,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add("show", cmd_show, "岗位详情（含 JD 原文，若已下载）")
     sp.add_argument("job_id")
     sp.add_argument("--also", action="append", default=[], help="按上次展示顺序追加 ID，可重复，总计最多 20 个")
+    sp.add_argument("--focus", action="append", choices=q.PASSAGE_TOPICS,
+                    help="仅返回所选主题的原文片段，保留位置和时间。可重复指定，省略可取完整原文")
     sp.add_argument("--previous-as-of", help="上轮 data_as_of 原值，用于标注数据时间变化")
 
     sp = add("diff", cmd_diff, "最近 N 天的新开/下架/变更")

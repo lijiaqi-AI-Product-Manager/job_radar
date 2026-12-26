@@ -1164,8 +1164,71 @@ def compare_roles(jobs_conn, text_conn, companies, category=None, *, keyword=Non
     return out
 
 
-def get_jobs(jobs_conn, text_conn, job_ids, *, previous_as_of=None, meta=None) -> list[dict]:
+# These are passage locators, not eligibility tests. Keep qualifiers and negations
+# together. Do not assign structured fields from these free-text matches.
+_TOPIC_PATTERNS = {
+    "attendance": r"每周|每星期|一周.{0,10}[天日]|出勤|全勤|[1-7一二三四五六七]\s*天\s*[/／]\s*周|days?\s+(?:per|a)\s+week",
+    "duration": r"实习(?:周期|时长|时限|期限)|[0-9一二三四五六七八九十两]\s*个\s*月|"
+                r"实习.{0,16}[0-9一二三四五六七八九十两]\s*周|\d\s*[-+]?\s*(?:weeks?|months?)\b",
+    "work_mode": r"(?:在家|居家|远程|现场|线下|线上|混合)\s*(?:实习|办公|工作|到岗)|(?:不支持|不接受|可以|允许)远程|"
+                 r"\b(?:remote(?:ly)?|hybrid|on[- ]?site|work from home)\b",
+    "conversion": r"转正|留用|正式\s*offer|return offer|full.time conversion",
+    "arrival": r"到岗|入职(?:时间|日期)|入组时间|start date|immediate availability",
+    "pay": r"薪资|薪酬|月薪|年薪|日薪|时薪|工资|津贴|补贴|待遇|元\s*[/／]\s*[天时日月]|salary|compensation|stipend",
+    "experience": r"经验|工作年限|相关经历|实习经历|experience",
+    "degree": r"学历|学位|专科|大专|本科|硕士|研究生|博士|bachelor|master.s degree|ph\.?d\b",
+    "major": r"专业|学科背景|field of study|\bmajor(?:ing)?\b",
+    "language": r"语言能力|英语|英文|外语|日语|法语|德语|雅思|托福|四六级|四级|六级|CET[ -]?[46]|IELTS|TOEFL|English",
+}
+_EVIDENCE = {key: re.compile(pattern, re.I) for key, pattern in _TOPIC_PATTERNS.items()}
+PASSAGE_TOPICS = tuple(_EVIDENCE)
+# Keep commas and decimal points. A field's Python string offsets are half-open.
+_SENTENCE = re.compile(r"[^。！？；;!?\n\r]+[。！？；;!?]?")
+
+
+def _focused_passages(row, topics):
+    fragments, counts, extra = {}, Counter(), set()
+    has_text = False
+    for field in ("requirements", "description"):
+        body = row.pop(field) or ""
+        if not body.strip():
+            continue
+        has_text = True
+        for part in _SENTENCE.finditer(body):
+            raw = part.group()
+            sentence = raw.strip()
+            if not sentence:
+                continue
+            origin = part.start() + len(raw) - len(raw.lstrip())
+            for topic in topics:
+                if topic in extra:
+                    continue
+                match = _EVIDENCE[topic].search(sentence)
+                if match is None:
+                    continue
+                if counts[topic] == 3:
+                    extra.add(topic)
+                    continue
+                left = max(0, min(match.start() - 120, len(sentence) - 360))
+                right = min(len(sentence), left + 360)
+                key = (field, origin + left, origin + right)
+                passage = fragments.setdefault(key, {
+                    "field": field, "start": key[1], "end": key[2], "text": sentence[left:right],
+                    "clipped": left > 0 or right < len(sentence), "topics": [],
+                })
+                passage["topics"].append(topic)
+                counts[topic] += 1
+    row.update(text_mode="passages", has_text=has_text, passages=list(fragments.values()),
+               unmatched_topics=[name for name in topics if not counts[name]],
+               more_for=[name for name in topics if name in extra])
+
+
+def get_jobs(jobs_conn, text_conn, job_ids, *, previous_as_of=None, focus=None, meta=None) -> list[dict]:
     """Read a displayed shortlist by ID. Keep a one-based map even for missing or repeated entries."""
+    if focus is not None:
+        focus = _text_list(focus, "focus")
+        if not focus or any(item not in _EVIDENCE for item in focus):
+            raise ValueError("focus 请选择 " + "、".join(PASSAGE_TOPICS))
     if not isinstance(job_ids, (tuple, list)) or not 1 <= len(job_ids) <= 20:
         raise ValueError("每次详情查询需提供 1 至 20 个岗位 ID")
     if any(not isinstance(i, str) or not i.strip() or len(i) > 4096 or re.search(r"[\x00-\x1f\x7f]", i)
@@ -1188,6 +1251,8 @@ def get_jobs(jobs_conn, text_conn, job_ids, *, previous_as_of=None, meta=None) -
 
     sources = catalog()
     for item in rows:
+        if focus:
+            _focused_passages(item, focus)
         item["source"] = sources.get(item["source_id"], {"source_kind": "unknown", "record_kind": "unknown"}).copy()
     if meta is not None:
         positions = {row["id"]: index for index, row in enumerate(rows, 1)}

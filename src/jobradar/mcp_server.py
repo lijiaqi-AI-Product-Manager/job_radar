@@ -169,14 +169,18 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
 
 
 @server.tool()
-def get_job(job_id: str, also: list[str] | None = None, previous_as_of: str | None = None) -> dict:
+def get_job(job_id: str, also: list[str] | None = None, previous_as_of: str | None = None,
+            focus: list[Literal["attendance", "duration", "work_mode", "conversion", "arrival", "pay",
+                                "experience", "degree", "major", "language"]] | None = None) -> dict:
     """按上一轮实际展示的 id 读取详情，含已下架岗位和可用 JD 原文。不要按新排序复查旧序号。
     追加 ID 放在 also 中，总计最多 20 个。按请求顺序去重，request_slots 按原顺序列出每个 ID 在
-    results 的位置（从 1 开始，缺失为 null）。可传上一轮 data_as_of 标记数据时间变化。"""
+    results 的位置（从 1 开始，缺失为 null）。可传上一轮 data_as_of 标记数据时间变化。
+    focus 可选，指定后仅返回所选主题的 JD 原文片段 passages，按字段标注字符区间。不要从未命中推断没有要求。
+    遇到 clipped、more_for、unmatched_topics 或表述有歧义时省略 focus 取完整正文。"""
     def run():
         with db("jobs") as conn, db("text", required=False) as text_conn:
             meta = {}
-            rows = q.get_jobs(conn, text_conn, [job_id, *(also or [])], previous_as_of=previous_as_of, meta=meta)
+            rows = q.get_jobs(conn, text_conn, [job_id, *(also or [])], previous_as_of=previous_as_of, focus=focus, meta=meta)
             return envelope(conn, rows, **meta)
     return _guard(run)
 
