@@ -95,6 +95,7 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
                 source_kind: Literal["official", "aggregator", "unknown"] | None = None,
                 record_kind: Literal["position", "recruitment_notice", "unknown"] | None = None,
                 source_state: Literal["enabled", "disabled", "unknown"] | None = None,
+                after: str | None = None,
                 lang: Literal["zh", "en", "ja", "ko", "es", "fr", "de", "ru"] | None = None) -> dict:
     """搜索在招岗位。recruit_type: campus(校招)/intern(实习)/social(社招)；
     company 为公司名（支持「中核」这类简称映射）；匹配不上时返回空 + company_match 说明是
@@ -126,6 +127,7 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
     所以返回为空不等于"没有快截止的岗位"，要在回答里说明这个口径。
     degree 为求职者学历，未知字段请去掉学历条件另查，degree_match=conflict 必须单列核实。
     sort_by=deadline 按截止日排序，未知在后；recent 按最近观测排序。默认按发现时间，有截止范围时按截止日。
+    续查时保留上轮筛选与排序，after 传上轮 next_page，limit 可以调整。next_page 为空即结束。
     lang 可选，指定后额外返回对应语言的文字清单 summary，保留企业原文。"""
     def run():
         text_cm = db("text", required=False)
@@ -136,7 +138,7 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
             rows = q.search_jobs(conn, company=company, category=category, city=city,
                                  recruit_type=recruit_type, grad_year=grad_year, keyword=keyword,
                                  text=text, text_conn=text_conn, include_closed=include_closed, observed_only=observed_only,
-                                 limit=min(limit, 200), contains=contains, meta=meta, degree=degree, sort_by=sort_by,
+                                 limit=min(limit, 200), after=after, contains=contains, meta=meta, degree=degree, sort_by=sort_by,
                                  source_kind=source_kind, record_kind=record_kind, source_state=source_state,
                                  dedupe=dedupe, exclude_store=exclude_store,
                                  deadline_before=deadline_before,

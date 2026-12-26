@@ -3,6 +3,7 @@
 约定：时间是 UTC ISO 字符串；返回 list[dict]，字段稳定（skill 依赖这些字段名）。
 """
 
+import hashlib
 import json
 import math
 import os
@@ -482,6 +483,21 @@ def _company_sql(match: CompanyMatch) -> tuple[str, list]:
         return "0", []
     return "c.id IN (" + ",".join("?" * len(match.ids)) + ")", list(match.ids)
 
+def _page_offset(after):
+    if after is None:
+        return 0
+    if not isinstance(after, str) or not re.fullmatch(r"[1-9][0-9]{0,11}\.[0-9a-f]{64}", after):
+        raise ValueError("after 需要上次搜索返回的 next_page，请重新搜索")
+    return int(after.partition(".")[0])
+
+
+def _page_marker(query, stamp, position, anchor, total):
+    # A consistency check for an accidental change of scope, never an access token.
+    scope = {k: v for k, v in query.items() if k not in {"query_at", "limit"}}
+    raw = json.dumps([scope, stamp, position, anchor, total], sort_keys=True, ensure_ascii=False)
+    return f"{position}." + hashlib.sha256(raw.encode()).hexdigest()
+
+
 def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=None,
                 grad_year=None, keyword=None, text=None, text_conn=None,
                 include_closed=False, limit=50, contains=False, meta=None,
@@ -490,7 +506,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
                 exclude_keywords=None, exclude_companies=None,
                 include_unknown_grad_year=False, include_frontline=False,
                 exclude_categories=None, observed_only=False, degree=None, sort_by=None,
-                source_kind=None, record_kind=None, source_state=None, _with_text=False, _clock=None) -> list[dict]:
+                source_kind=None, record_kind=None, source_state=None, after=None, _with_text=False, _clock=None) -> list[dict]:
     """keyword 只匹配标题；text 为全文检索：空格分隔的每个词都须出现在标题或 JD 原文中（需要 text_conn）。
 
     meta 传入 dict 时写入 `company_match`（命中方式/候选），供 CLI/MCP 回显"这是猜的还是确定的"。
@@ -499,6 +515,9 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
     exclude_store=True可对其他类型主动过滤；exclude_categories按固定职类及其已登记旧值排除。
     degree 按求职者学历初筛已标注最低要求，正文冲突须另行核实。recent 按最近观测，deadline 按截止日。
     """
+    offset = _page_offset(after)
+    if offset and meta is None:
+        meta = {}
     where, args, predicates = [], [], []
     def add(clause, *values, field=None):
         where.append(clause)
@@ -687,6 +706,10 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
             return f"{alias}.apply_end IS NULL, {alias}.apply_end, " + tail
         return tail
 
+    # Re-read the previous last row to check the boundary. OFFSET is applied
+    # after folding. A cursor only works with the original effective filters.
+    page_sql = "LIMIT ? OFFSET ?" if offset else "LIMIT ?"
+    bound = [limit + 1, offset - 1] if offset else [limit]
     if dedupe:
         # ATS 上同一个岗位常开成多条 req（同公司+同标题+同城市），全库实测 9.2% 是这种重复。
         # 优先保留最近实际观测的记录，再以首次发现时间和ID稳定排序；不能用已消失的旧记录代表仍出现的同组记录。
@@ -701,21 +724,25 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
                f" COUNT(*) OVER (w ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS variants,"
                f" ROW_NUMBER() OVER w AS rn {from_sql}{where_sql}"
                f" WINDOW w AS ({part} ORDER BY j.last_seen DESC, j.first_seen, j.id)),"
-               f" page AS (SELECT *{total_column} FROM ranked WHERE rn=1 ORDER BY {order_by('ranked')} LIMIT ?)"
+               f" page AS (SELECT *{total_column} FROM ranked WHERE rn=1 ORDER BY {order_by('ranked')} {page_sql})"
                f" SELECT {_JOB_COLS}, page.variants{total_result} FROM page"
                " JOIN job j ON j.rowid=page.rid JOIN company c ON c.id=j.company_id"
                f" ORDER BY {order_by('page')}")
     else:
         sql = f"SELECT {_JOB_COLS}{from_sql}{where_sql}"
-        sql += f" ORDER BY {order_by('j')} LIMIT ?"
-    rows = [_job_dict(r) for r in conn.execute(sql, [*args, limit])]
+        sql += f" ORDER BY {order_by('j')} {page_sql}"
+    rows = [_job_dict(r) for r in conn.execute(sql, [*args, *bound])]
     if meta is not None:
-        total = len(rows)
+        total = len(rows) + max(0, offset - 1)
         if dedupe:
             for row in rows:
                 total = row.pop("_total")
-        elif len(rows) == limit:
+        elif len(rows) == bound[0]:
             total = conn.execute("SELECT COUNT(*)" + from_sql + where_sql, args).fetchone()[0]
+        if offset:
+            if len(rows) < 2:
+                raise ValueError("上次的位置已失效，请按当前条件重新搜索")
+            anchor = rows.pop(0)["id"]
         meta.update(total=total, returned=len(rows), truncated=total > len(rows))
         if company:
             clause, company_args = _company_sql(match)
@@ -819,6 +846,15 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
             "include_unknown_grad_year": include_unknown_grad_year, "contains": contains,
             **{key: value for key, value in criteria.items() if value},
         }
+        end = offset + len(rows)
+        meta["page"] = {"first": offset + 1 if rows else None, "last": end or None, "remaining": total - end}
+        meta["next_page"] = None
+        if offset or (end < total and not _with_text):
+            stamp = data_as_of(conn)
+            if offset and after != _page_marker(meta["query"], stamp, offset, anchor, total):
+                raise ValueError("搜索条件、日期、数据时间或结果位置发生变化，请重新搜索")
+            if end < total:
+                meta["next_page"] = _page_marker(meta["query"], stamp, end, rows[-1]["id"], total)
     if grad_year is not None:
         for row in rows:
             row["grad_year_match"] = "unknown" if row["grad_year"] is None else "explicit"

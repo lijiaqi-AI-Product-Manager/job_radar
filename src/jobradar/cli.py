@@ -654,7 +654,7 @@ def cmd_search(args):
                              text=args.text, text_conn=text, include_closed=args.include_closed,
                              observed_only=args.observed_only, degree=args.degree, sort_by=args.sort_by,
                              source_kind=args.source_kind, record_kind=args.record_kind, source_state=args.source_state,
-                             limit=args.limit, contains=args.contains, meta=meta,
+                             limit=args.limit, after=args.after, contains=args.contains, meta=meta,
                              dedupe=args.dedupe, exclude_store=args.exclude_store,
                              include_frontline=args.include_frontline, exclude_categories=args.exclude_category,
                              deadline_before=getattr(args, "deadline_before", None),
@@ -1035,6 +1035,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--grad-year", type=int)
     sp.add_argument("--keyword", help="标题关键词")
     sp.add_argument("--text", help="全文检索：标题 + JD 原文，多个词用空格分隔（都须出现），如 \"PyTorch 大模型\"")
+    sp.add_argument("--after", help="保留原筛选和排序，传上轮 JSON 的 next_page 继续检索")
     sp.add_argument("--include-closed", action="store_true", help="包含已下架或已明确到期的历史岗位")
     sp.add_argument("--limit", type=int, default=50)
 
