@@ -7,6 +7,8 @@ import argparse
 import json
 import sqlite3
 import sys
+from collections import Counter
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -16,8 +18,10 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from jobradar.core.queries import source_inventory  # noqa: E402
 from jobradar.pipeline.calendar import match_targets  # noqa: E402
 from jobradar.sources import load_sources  # noqa: E402
+from jobradar.timeutil import FMT, now_ts, parse_ts, shanghai_date  # noqa: E402
 
 
 def load_targets(path: Path = ROOT / "targets" / "top_companies.yaml") -> dict:
@@ -128,6 +132,52 @@ def channel_coverage(targets: dict, sources: list) -> dict[str, set[str]]:
             "overlap": covered["aggregator"] & covered["official"]}
 
 
+def snapshot_coverage(targets, sources, path, clock):
+    """分层统计。未启用、未知和归属不符的源保留记录数量，不为目标认领公司。"""
+    if parse_ts(clock).strftime(FMT) != clock:
+        raise ValueError("--as-of 需补齐日期和时间的每一位")
+    date = shanghai_date(clock)
+    uri = Path(path).resolve(strict=True).as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as conn:
+        rows = source_inventory(conn, now=clock)
+    known = {source.id: source for source in sources}
+    counts = Counter()
+    excluded = {"disabled": 0, "unknown": 0, "company_mismatch": 0}
+    visible, fresh, observed = [], [], []
+    observed_records = 0
+    for row in rows:
+        source = known.get(row["source_id"])
+        count = row["visible"]
+        if source is None:
+            excluded["unknown"] += count
+        elif not source.enabled:
+            excluded["disabled"] += count
+        elif row["company"] != source.company:
+            excluded["company_mismatch"] += count
+        else:
+            counts[source.company] += count
+            visible.append(source)
+            if row["fresh"]:
+                fresh.append(source)
+            if row["observed"]:
+                observed.append(source)
+                observed_records += row["observed"]
+
+    def channels(subset):
+        grouped = channel_coverage(targets, subset)
+        direct, extra = len(grouped["official"]), len(grouped["aggregator"])
+        return {"covered": direct + extra, "official": direct, "aggregator_only": extra,
+                "overlap": len(grouped["overlap"])}
+
+    return dict(counts), {
+        "as_of": clock, "date": date,
+        "visible_records": sum(row["visible"] for row in rows),
+        "attributed_records": sum(counts.values()), "unattributed": excluded,
+        "observed_records": observed_records,
+        "visible": channels(visible), "fresh_sources": channels(fresh), "observed": channels(observed),
+    }
+
+
 def industry_coverage(targets: dict, matched: dict, companies: set[str]) -> dict:
     """在完整候选池判定代表企业归属，再按行业行、公司和并集分别去重。"""
     sectors = load_industries()
@@ -157,7 +207,8 @@ def industry_coverage(targets: dict, matched: dict, companies: set[str]) -> dict
 
 def render(targets: dict, matched: dict[str, list[str]], jobs: dict[str, int] | None = None,
            companies: set[str] | None = None, aggregator: set[str] | None = None,
-           careers: dict[str, str] | None = None, channels: dict[str, set[str]] | None = None) -> str:
+           careers: dict[str, str] | None = None, channels: dict[str, set[str]] | None = None,
+           snapshot: dict | None = None) -> str:
     blocked = targets.get("blocked") or {}
     total = len(matched)
     # blocked 的公司即使被子串误匹配（「京东」in「京东方」）也不能算已覆盖
@@ -165,6 +216,22 @@ def render(targets: dict, matched: dict[str, list[str]], jobs: dict[str, int] | 
     lines = ["# 覆盖率报告", "",
              f"目标 {total} 家：已覆盖 **{covered}**（{covered / total:.0%}），"
              f"不可合规覆盖 {len(blocked)}，待侦察 {total - covered - len(blocked)}。", ""]
+    if snapshot is not None:
+        missing = sum(snapshot["unattributed"].values())
+        lines += [
+            f"## 北京时间 {snapshot['date']} 的快照核对", "",
+            f"按 {snapshot['as_of']} 计算，可见记录 {snapshot['visible_records']} 条。"
+            f"其中 {missing} 条来源停用、未知或公司不符，不计入目标覆盖。",
+            "未标记下架并且未明确过期的记录保留可见。来源近期成功、岗位近期出现均不代表当前可投。",
+            "下表均以固定核心目标池为分母。同一公司有多个渠道时优先计入官方。", "",
+            "| 口径 | 官方 | 仅聚合 | 合计 | 占目标池 |", "|---|---:|---:|---:|---:|",
+        ]
+        for key, label in (("visible", "有可见记录"), ("fresh_sources", "来源在 48 小时内成功"),
+                           ("observed", "岗位在最近一次成功采集中出现（48 小时内）")):
+            row = snapshot[key]
+            lines.append(f"| {label} | {row['official']} | {row['aggregator_only']} | "
+                         f"{row['covered']} | {row['covered'] / total:.2%} |")
+        lines += ["", "公司名后的数字为启用源对应的可见记录数，含招聘简章。", ""]
     if channels is None and aggregator:
         agg_matched = match(targets, aggregator)
         agg_covered = {k for k, v in agg_matched.items() if v and k not in blocked}
@@ -203,7 +270,7 @@ def render(targets: dict, matched: dict[str, list[str]], jobs: dict[str, int] | 
         if got:
             def fmt(n):
                 cnt = sum((jobs or {}).get(c, 0) for c in matched[n])
-                return f"{n}（{cnt}）" if jobs else n
+                return f"{n}（{cnt}）" if jobs is not None else n
             lines.append(f"- **{sector}**：" + "、".join(fmt(n) for n in got))
     metrics = industry_coverage(targets, matched, companies or set())
     total_rows, hit_rows = metrics["industry_rows"], metrics["industry_covered"]
@@ -249,7 +316,8 @@ def render(targets: dict, matched: dict[str, list[str]], jobs: dict[str, int] | 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--db", help="jobs.db 路径；给出时显示每家在招岗位数")
+    ap.add_argument("--db", type=Path, help="只读 jobs.db，区分配置、可见和近期观测")
+    ap.add_argument("--as-of", help="指定计算截止日和 48 小时窗口的 UTC 时间，不能还原过去的数据库")
     ap.add_argument("--json", action="store_true", help="只输出摘要 JSON（给脚本/看板用）")
     ap.add_argument("--evidence", type=Path, default=CAREERS_PATH, help="入口证据 YAML；默认 targets/coverage_evidence.yaml")
     ap.add_argument("--min-coverage", type=float, help="验收下限（0..1），如 0.8；不足时输出报告并退出 1，不改变分母")
@@ -257,15 +325,20 @@ def main() -> int:
     if args.min_coverage is not None and not 0 <= args.min_coverage <= 1:
         ap.error("--min-coverage 必须在 0 到 1 之间")
     targets = load_targets()
-    sources = [s for s in load_sources(ROOT / "sources") if s.enabled]
+    if args.as_of is not None and args.db is None:
+        ap.error("--as-of 需要 --db")
+    all_sources = list(load_sources(ROOT / "sources"))
+    sources = [s for s in all_sources if s.enabled]
     companies = {s.company for s in sources}
     aggregator = {s.company for s in sources if s.source_kind == "aggregator"}
     channels = channel_coverage(targets, sources)
-    jobs = None
+    jobs = snapshot = None
     if args.db:
-        conn = sqlite3.connect(args.db)
-        jobs = dict(conn.execute("SELECT c.name, COUNT(*) FROM job j JOIN company c ON c.id=j.company_id "
-                                 "WHERE j.closed_at IS NULL GROUP BY 1"))
+        try:
+            clock = now_ts() if args.as_of is None else args.as_of
+            jobs, snapshot = snapshot_coverage(targets, all_sources, args.db, clock)
+        except (OSError, sqlite3.Error, ValueError, OverflowError) as exc:
+            ap.error(f"请检查 --db 的只读文件和 --as-of 的 UTC 时间（YYYY-MM-DDTHH:MM:SSZ）: {exc}")
     matched = match(targets, companies)
     careers = load_careers(args.evidence)
     blocked = targets.get("blocked") or {}
@@ -280,9 +353,10 @@ def main() -> int:
                           "aggregator_covered": len(channels["aggregator"]),
                           "overlap_covered": len(channels["overlap"]),
                           **industry_coverage(targets, matched, companies),
+                          **({"snapshot": snapshot} if snapshot is not None else {}),
                           "uncovered_reasons": uncovered_reasons(targets, matched, careers)}, ensure_ascii=False))
         return exit_code
-    print(render(targets, matched, jobs, companies, aggregator, careers, channels), end="")
+    print(render(targets, matched, jobs, companies, aggregator, careers, channels, snapshot), end="")
     return exit_code
 
 

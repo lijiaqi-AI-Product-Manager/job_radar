@@ -858,6 +858,27 @@ def company_trend(conn, company, *, until, step_days=7, contains=False, meta=Non
     return out
 
 
+def source_inventory(conn, *, now: str) -> list[dict]:
+    """一次汇总来源与公司。最近成功采集不能替代岗位在那次采集中出现的证据。"""
+    today = shanghai_date(now)
+    start = lookback_since(2, now=now)
+    records = conn.execute(
+        "WITH latest AS (SELECT source_id, MAX(ts) AS stamp FROM source_run "
+        "WHERE status='ok' GROUP BY source_id) "
+        "SELECT j.source_id, c.name, ok.stamp, COUNT(*), "
+        "SUM(CASE WHEN j.last_seen=ok.stamp THEN 1 ELSE 0 END) "
+        "FROM job j JOIN company c ON c.id=j.company_id "
+        "LEFT JOIN latest ok ON ok.source_id=j.source_id "
+        "WHERE j.closed_at IS NULL AND (j.apply_end IS NULL OR j.apply_end>=?) "
+        "GROUP BY j.source_id, c.name, ok.stamp ORDER BY j.source_id, c.name", (today,))
+    result = []
+    for sid, company, stamp, visible, seen in records:
+        fresh = stamp is not None and start <= stamp <= now
+        result.append({"source_id": sid, "company": company, "visible": visible,
+                       "fresh": fresh, "observed": seen if fresh else 0})
+    return result
+
+
 def data_status(conn, *, now, stale_after_hours=48) -> list[dict]:
     """各源最近一次成功抓取的时间与是否过期。
 
