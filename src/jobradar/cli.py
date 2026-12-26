@@ -744,6 +744,33 @@ def cmd_sources(args):
         _emit(args, envelope(conn, rows, **meta))
 
 
+_TIME_ADVICE = {
+    "missing": "缺少最近成功时间，运行 `jobradar update`",
+    "invalid": "快照时间无法解析，运行 `jobradar update --force` 重新下载",
+    "clock_skew": "快照时间超前，先核对本机时钟和数据时间",
+    "stale": "数据已过期，运行 `jobradar update`",
+}
+
+
+def _diagnostic_time(stamp):
+    """Use the same snapshot clock and boundary as every tool response."""
+    try:
+        info = envelope(None, [], as_of=stamp)
+    except (TypeError, ValueError, OverflowError):
+        info = envelope(None, [])
+        state = "invalid"
+    else:
+        if not stamp:
+            state = "missing"
+        elif info.get("snapshot_clock_skew"):
+            state = "clock_skew"
+        else:
+            state = "stale" if info["snapshot_stale"] else "fresh"
+    info.pop("results")
+    info.update(snapshot_status=state, snapshot_clock_skew=state == "clock_skew")
+    return info
+
+
 def _quick_status():
     """Check that key tables open without scanning or migrating a snapshot."""
     readable = {}
@@ -768,10 +795,14 @@ def _quick_status():
                 readable[kind] = True
         except (OSError, sqlite3.DatabaseError):
             continue
-    advice = "快速检查只验证关键表可读，完整检查请运行 jobradar doctor"
+    info = _diagnostic_time(stamp)
+    advice = []
+    if info["snapshot_stale"]:
+        advice.append(_TIME_ADVICE[info["snapshot_status"]])
     if not all(readable.values()):
-        advice = "部分数据库缺失或不可读，请运行 jobradar update"
-    return {"integrity_checked": False, "readable": readable, "data_as_of": stamp, "advice": advice}
+        advice.append("部分数据库缺失或不可读，请运行 jobradar update")
+    advice.append("快检只验证关键表可读和快照时间，完整检查请运行 jobradar doctor")
+    return {"integrity_checked": False, "readable": readable, **info, "advice": "。".join(advice)}
 
 
 def cmd_doctor(args):
@@ -789,6 +820,7 @@ def cmd_doctor(args):
            "jd_text_db": _local_db_ok(data_dir() / DB_FILES["text"]),
            "calendar_db": _local_db_ok(data_dir() / DB_FILES["calendar"])}
     out["storage"] = storage_usage()
+    out.update(_diagnostic_time(None))
     if not out["jobs_db"] and (data_dir() / DB_FILES["jobs"]).exists():
         # 文件在但打不开：多半是下载被截断/磁盘问题，别让用户对着 traceback 发愣
         out["advice"] = "本地库损坏，运行 `jobradar update --force` 重新下载"
@@ -796,19 +828,22 @@ def cmd_doctor(args):
         return
     if out["jobs_db"]:
         with _open("jobs") as conn:
-            env = envelope(conn, [])
+            out.update(_diagnostic_time(q.data_as_of(conn)))
+            if out["snapshot_status"] == "invalid":
+                out["advice"] = _TIME_ADVICE["invalid"]
+                print(json.dumps(out, ensure_ascii=False, indent=2))
+                return
             out["fields"] = q.field_coverage(conn)
             out["source_health"] = q.source_freshness(q.data_status(conn, now=now_ts()),
                                                       limit=None if getattr(args, "verbose", False) else 10)
-        out.update(data_as_of=env["data_as_of"], stale=env["stale"])
         cov = _text_coverage(data_dir())
         if cov is not None:
             out["jd_text_match"] = round(cov, 3)
         campus_city = (out["fields"] or {}).get("campus_cities")
-        advice = ["数据已过期，运行 `jobradar update`"] if env["stale"] else []
+        advice = [_TIME_ADVICE[out["snapshot_status"]]] if out["snapshot_stale"] else []
         stale_sources = out["source_health"]["counts"]["stale"]
         if stale_sources:
-            advice.append(f"{stale_sources} 个源超过 48 小时未成功刷新或从未成功，"
+            advice.append(f"{stale_sources} 个源超过 48 小时未成功刷新、从未成功或时间超前，"
                           "其岗位下架状态可能滞后；运行 `jobradar sources --problems` 查看，"
                           "投递前打开原始链接确认；下载新快照不保证这些源已恢复")
         if cov is not None and cov < 0.9:
