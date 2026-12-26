@@ -996,6 +996,51 @@ def event_window(*, days=None, period=None, start_date=None, end_date=None, now=
             "since": since, "until": until}
 
 
+def _observation_coverage(conn, names, recruit_type, *, since, until):
+    """Describe recorded source activity, never infer that an employer had no openings."""
+    span = {"basis": "source_runs", "status": "unknown", "sources": 0, "sources_with_success": 0,
+            "attempts": 0, "days": None, "days_with_success": 0, "days_all_sources": 0,
+            "last_success": None, "last_success_before": None}
+    if not since:
+        return span
+    start = date.fromisoformat(shanghai_date(since))
+    end = date.fromisoformat(shanghai_date(until))
+    span["days"] = (end - start).days + 1
+    if not names:
+        return span
+    # No association earlier than the first matching record. A shared feed being
+    # fetched still does not prove that a particular job appeared on that day.
+    result = conn.execute("""
+        WITH linked AS (
+            SELECT j.source_id, MIN(j.first_seen) AS earliest
+            FROM company c JOIN job j ON j.company_id=c.id
+            WHERE c.name IN (SELECT value FROM json_each(:names)) AND j.first_seen<=:until
+              AND (:kind IS NULL OR j.recruit_type=:kind) GROUP BY j.source_id
+        ), observed AS (
+            SELECT s.source_id, s.ts, s.status FROM linked l JOIN source_run s ON s.source_id=l.source_id
+            WHERE s.ts BETWEEN l.earliest AND :until
+        ), daily AS (
+            SELECT date(ts,'+8 hours') AS day, COUNT(DISTINCT source_id) AS sources
+            FROM observed WHERE ts>=:since AND status='ok' GROUP BY day
+        )
+        SELECT (SELECT COUNT(*) FROM linked),
+               COUNT(DISTINCT CASE WHEN ts>=:since AND status='ok' THEN source_id END),
+               COUNT(CASE WHEN ts>=:since THEN 1 END),
+               MAX(CASE WHEN ts>=:since AND status='ok' THEN ts END),
+               MAX(CASE WHEN ts<:since AND status='ok' THEN ts END),
+               (SELECT COUNT(*) FROM daily),
+               (SELECT COUNT(*) FROM daily WHERE sources=(SELECT COUNT(*) FROM linked))
+        FROM observed
+    """, {"names": json.dumps(names), "kind": recruit_type, "since": since, "until": until}).fetchone()
+    sources, active, attempts, last, before, days, complete = result
+    if sources:
+        span.update(sources=sources, sources_with_success=active, attempts=attempts,
+                    last_success=last, last_success_before=before, days_with_success=days,
+                    days_all_sources=complete,
+                    status="no_success" if not active else "daily_activity" if complete == span["days"] else "partial")
+    return span
+
+
 def change_report(conn, *, company=None, days=None, period=None, start_date=None, end_date=None,
                   types=None, by=None, limit=200, contains=False, now=None, recruit_type=None):
     """Group after filtering. The event log retains IDs, not a copy of old job fields."""
@@ -1018,6 +1063,9 @@ def change_report(conn, *, company=None, days=None, period=None, start_date=None
         meta["count_unit"] = "companies" if by else "events"
         rows = recent_changes(conn, company=company, types=types, limit=limit, contains=contains,
                               recruit_type=recruit_type, by_company=by == "company", meta=meta, **bounds)
+    if company:
+        meta["observation_coverage"] = _observation_coverage(
+            conn, meta["company_match"]["matched"], recruit_type, **bounds)
     return rows, meta
 
 
@@ -1140,10 +1188,16 @@ def company_trend(conn, company, *, until, step_days=7, contains=False, meta=Non
     rows = conn.execute(
         "SELECT j.id, j.first_seen, j.closed_at, j.apply_end FROM job j JOIN company c ON c.id=j.company_id"
         f" WHERE {clause} AND j.first_seen<=?", (*args, until)).fetchall()
+    day = lru_cache(maxsize=4096)(shanghai_date)
+    earliest = day(min(row["first_seen"] for row in rows)) if rows else None
+    if meta is not None:
+        first = start_date or earliest
+        since = (date.fromisoformat(first) - timedelta(days=1)).isoformat() + "T16:00:00Z" if first else None
+        boundary = min(until, end_date + "T15:59:59Z") if end_date else until
+        meta["observation_coverage"] = _observation_coverage(
+            conn, match.matched, recruit_type, since=since, until=boundary)
     if not rows:
         return []
-    day = lru_cache(maxsize=4096)(shanghai_date)
-    earliest = day(min(row["first_seen"] for row in rows))
     start = max(start_date or earliest, earliest)
     end = end_date or day(until)
     scope.update(first_observation=earliest, history_short=bool(start_date and start_date < earliest))
