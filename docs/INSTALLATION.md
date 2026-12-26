@@ -33,7 +33,7 @@ jobradar search --city 上海 --type intern --sort-by recent --format text --lan
 
 ## 固定源码备用安装
 
-需要复现 4.0.0 时，先确认 [v4.0.0 标签](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/v4.0.0) 已发布。以下命令无需 Git，会重新安装目标包和相关依赖，建议使用独立环境。
+要复现 [4.0.0 正式发行版](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/v4.0.0)，也可从固定标签安装。以下命令无需 Git，会重新安装目标包和相关依赖，建议使用独立环境。
 
 ```bash
 python -m pip install --upgrade --force-reinstall "jobsearchradar[mcp] @ https://github.com/lijiaqi-AI-Product-Manager/job_radar/archive/v4.0.0.zip"
@@ -42,6 +42,20 @@ python -m pip install --upgrade --force-reinstall "jobsearchradar[mcp] @ https:/
 [PyPI 官方元数据](https://pypi.org/pypi/jobsearchradar/json)给出索引当前版本。[安装目标](install-target.json)区分本次发行目标、基础兼容版本与最近一次正式索引复测。`verified_on` 对应 `pypi_version_checked` 的实际验证日期。
 
 维护者可用 `scripts/check_installed_cli.py --python <目标环境的 Python>` 在临时样本上执行离线兼容检查。核对固定源码安装时另加 `--require-pinned-source`。发布流程见[发布配置](PUBLISHING.md)。
+
+## 4.0.0 安装核验
+
+2026-12-26 在 Windows、Python 3.12.16 上用三个独立环境核对。三处安装的 79 份运行文件和两份词表均与发行标签逐字节一致。[查看正式文件摘要](PUBLISHING.md)
+
+| 安装路径 | 核对结果 |
+|---|---|
+| 从 PyPI 官方索引全新安装，启用 MCP | pip 26.3.1 关闭缓存取得 4.0.0，依赖检查及 25 项安装检查通过 |
+| 从 GitHub 固定标签的源码 ZIP 安装 | 安装来源指向 `v4.0.0.zip`，同样通过 25 项检查 |
+| 从 PyPI 3.0.0 原地升级 | 同一快照上，搜索总数、首批 12 个有序岗位 ID、第二条的正文摘要和三个招聘批次 ID 均保留 |
+
+升级时沿用已有数据目录。对同一代快照执行 `jobradar update --no-index --mirror github`，三库均跳过下载。活动指针、同步记录和三份数据库的 SHA-256 均未变化。换代或重建索引时不能据此预期文件完全不变。
+
+独立 Skill 包含根目录 `SKILL.md` 和六份参考文档，另需具备查询工具和数据。在 [4.0.0 查询对照](../evals/results/2026-12-26.md) 中可查看多轮追问、时间范围、空结果及跨工具复测。
 
 ## 3.0.0 安装核验
 
