@@ -804,6 +804,21 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         if hints:
             meta["hints"] = hints
         meta["count_unit"] = "folded_groups" if dedupe else "records"
+        # Retain the effective search criteria alongside the results, even for
+        # zero matches. Only query fields belong here, never paths or DB handles.
+        criteria = dict(
+            company=company, category=category, keyword=keyword, text=text, cities=wanted_cities,
+            exclude_cities=exclude_cities, exclude_companies=exclude_companies, exclude_keywords=exclude_keywords,
+            exclude_categories=exclude_categories, recruit_type=recruit_type, grad_year=grad_year,
+            degree=degree, deadline_before=deadline_before, deadline_after=deadline_after, **source_filters,
+        )
+        meta["query"] = {
+            "query_at": clock, "as_of_date": today, "limit": limit, "dedupe": dedupe,
+            "sort_by": sort_by or ("deadline" if deadline_before or deadline_after else "first_seen"),
+            "frontline_mode": frontline_mode, "observed_only": observed_only, "include_closed": include_closed,
+            "include_unknown_grad_year": include_unknown_grad_year, "contains": contains,
+            **{key: value for key, value in criteria.items() if value},
+        }
     if grad_year is not None:
         for row in rows:
             row["grad_year_match"] = "unknown" if row["grad_year"] is None else "explicit"
@@ -1064,7 +1079,9 @@ def compare_roles(jobs_conn, text_conn, companies, category=None, *, keyword=Non
         filters[name] = {k: search_meta[k] for k in fields if k in search_meta}
         out[name] = jobs
     if meta is not None:
+        common = {k: v for k, v in search_meta["query"].items() if k not in {"company", "limit", "contains"}}
         meta.update(
+            query={**common, "companies": list(out), "per_company": per_company},
             company_matches=matches,
             company_counts=totals,
             company_filters=filters,
