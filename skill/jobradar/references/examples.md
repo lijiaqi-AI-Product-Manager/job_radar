@@ -42,10 +42,11 @@ jobradar search --city 上海 --type intern --degree 本科 --sort-by deadline -
 ## "腾讯这周新开了什么岗？"
 
 ```bash
-jobradar diff --days 7 --company 腾讯 --types open --limit 100
+jobradar diff --period this-week --company 腾讯 --types open --limit 100
 ```
 
-回答要点：数据截至时间；新开数量；按职类/城市归纳；列出代表性岗位及链接。若 `results` 为空，先用 `jobradar search --company 腾讯 --limit 1` 查看 `company_match` 与 `empty_reason`，区分未收录、无当前岗位和本次筛选无匹配。
+本周按北京时间周一零点算起，MCP 使用 `period="this_week"`。只有“过去七天”才用 `days=7`。明确日期范围使用 `start_date` 和 `end_date`，两端都包含，时间口径互斥。
+说明窗口和数据截至时间。`open` 只代表首次收录，`reopen` 单列。用 `total` 说明事件总量，列出有链接的代表性岗位。若 `results` 为空，先用 `jobradar search --company 腾讯 --limit 1` 查看 `company_match` 与 `empty_reason`，区分未收录、无当前岗位和本次筛选无匹配。
 
 ## "阿里和字节的算法岗要求有什么差异？"
 

@@ -833,7 +833,73 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
     return _source_annotations(conn, rows, clock=clock)
 
 
-def recent_changes(conn, *, since, company=None, types=None, limit=200,
+PERIODS = ("today", "yesterday", "this_week", "last_week", "this_month", "last_month")
+
+
+def event_window(*, days=None, period=None, start_date=None, end_date=None, now=None) -> dict:
+    """Resolve the user's window once. UTC event timestamps have one-second precision."""
+    clock = now or now_ts()
+    explicit = start_date is not None or end_date is not None
+    if sum((days is not None, period is not None, explicit)) > 1:
+        raise ValueError("days、period 与明确日期范围只能选择一种")
+    base = {"timezone": "Asia/Shanghai", "query_at": clock, "inclusive": True}
+    if not explicit and period is None:
+        n = days if days is not None else 7
+        return {**base, "period": "rolling", "days": n, "since": lookback_since(n, now=clock), "until": clock}
+    today = date.fromisoformat(shanghai_date(clock))
+    one = timedelta(days=1)
+    if explicit:
+        if start_date is None or end_date is None:
+            raise ValueError("请同时指定 start_date 和 end_date")
+        _date_parameter(start_date, "start_date")
+        _date_parameter(end_date, "end_date")
+        start, end = date.fromisoformat(start_date), date.fromisoformat(end_date)
+        if start > end or end > today or (end - start).days >= 3660:
+            raise ValueError("日期须依次排列、不超过北京时间今天，跨度最多 3660 天")
+        period = "range"
+    else:
+        if period not in PERIODS:
+            raise ValueError("period 请选择 " + "、".join(PERIODS))
+        start = end = today
+        if period == "yesterday":
+            start = end = today - one
+        elif period in ("this_week", "last_week"):
+            start = today - timedelta(days=today.weekday())
+            if period == "last_week":
+                start, end = start - timedelta(days=7), start - one
+        elif period in ("this_month", "last_month"):
+            start = today.replace(day=1)
+            if period == "last_month":
+                end = start - one
+                start = end.replace(day=1)
+    if start == date.min:
+        raise ValueError("起始日超出可查询范围")
+    since = (start - one).isoformat() + "T16:00:00Z"
+    until = clock if end == today else end.isoformat() + "T15:59:59Z"
+    return {**base, "period": period, "start_date": start.isoformat(), "end_date": end.isoformat(),
+            "since": since, "until": until}
+
+
+def change_report(conn, *, company=None, days=None, period=None, start_date=None, end_date=None,
+                  types=None, by=None, limit=200, contains=False, now=None):
+    """One selection contract for both event tools, the CLI and documented examples."""
+    if by not in (None, "category"):
+        raise ValueError("by 仅支持 category")
+    window = event_window(days=days, period=period, start_date=start_date, end_date=end_date, now=now)
+    bounds = {key: window[key] for key in ("since", "until")}
+    meta = {**bounds, "window": window}
+    if by == "category":
+        if types is not None and types not in (["open"], ("open",)):
+            raise ValueError("按职类统计只计算首次收录的 open 事件。要查其他事件，请移除 --by category")
+        meta.update(by=by, count_unit="categories")
+        rows = new_jobs_by_category(conn, company=company, limit=limit, contains=contains, meta=meta, **bounds)
+    else:
+        meta["count_unit"] = "events"
+        rows = recent_changes(conn, company=company, types=types, limit=limit, contains=contains, meta=meta, **bounds)
+    return rows, meta
+
+
+def recent_changes(conn, *, since, until=None, company=None, types=None, limit=200,
                    contains=False, meta=None) -> list[dict]:
     positive(limit)
     _company_parameter(company)
@@ -841,6 +907,9 @@ def recent_changes(conn, *, since, company=None, types=None, limit=200,
             or any(not isinstance(t, str) or t not in EVENT_TYPES for t in types)):
         raise ValueError("types 必须是非空列表，可用 open、close、change、reopen；下架使用 close")
     where, args = ["e.ts >= ?"], [since]
+    if until is not None:
+        where.append("e.ts <= ?")
+        args.append(until)
     if company:
         match = resolve_company(conn, company, contains=contains)
         clause, company_args = _company_sql(match)
@@ -869,7 +938,7 @@ def recent_changes(conn, *, since, company=None, types=None, limit=200,
     return out
 
 
-def new_jobs_by_category(conn, *, since, limit=20, company=None, contains=False,
+def new_jobs_by_category(conn, *, since, until=None, limit=20, company=None, contains=False,
                          meta=None) -> list[dict]:
     """since 之后新开（open 事件）的岗位按职类计数；没有职类的归到「未分类」。
 
@@ -880,6 +949,9 @@ def new_jobs_by_category(conn, *, since, limit=20, company=None, contains=False,
     positive(limit)
     _company_parameter(company)
     where, args = ["e.type = 'open'", "e.ts >= ?"], [since]
+    if until is not None:
+        where.append("e.ts <= ?")
+        args.append(until)
     join = ""
     if company:
         match = resolve_company(conn, company, contains=contains)

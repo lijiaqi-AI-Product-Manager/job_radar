@@ -178,32 +178,38 @@ def get_job(job_id: str) -> dict:
     return _guard(run)
 
 
+Period = Literal["today", "yesterday", "this_week", "last_week", "this_month", "last_month"]
+
+
 @server.tool()
-def recent_changes(days: int = 7, company: str | None = None, types: list[str] | None = None,
-                   limit: int = 200, contains: bool = False) -> dict:
-    """最近 N 天的岗位变化。types 可选 open(新开)/close(下架)/change(变更)/reopen(重开)。"""
+def recent_changes(days: int | None = None, company: str | None = None, types: list[str] | None = None,
+                   limit: int = 200, contains: bool = False, period: Period | None = None,
+                   start_date: str | None = None, end_date: str | None = None) -> dict:
+    """岗位变化。open 首次收录、close 下架、change 变更、reopen 重开。收录时间和企业发布时间有区别。
+    天数 days 是滚动窗口，默认过去 7 天。本周用 period=this_week（北京时间周一至查询时刻）。
+    也可指定首尾都包含的 start_date、end_date。三种时间口径互斥，返回 window 与 UTC 起止。"""
     def run():
         with db("jobs") as conn:
-            since = q.lookback_since(days, now=now_ts())
-            meta = {}
-            rows = q.recent_changes(conn, since=since, company=company, types=types,
-                                    limit=min(limit, 500), contains=contains, meta=meta)
-            return envelope(conn, rows, since=since, **meta)
+            rows, meta = q.change_report(conn, days=days, period=period, start_date=start_date, end_date=end_date,
+                                         company=company, types=types, limit=min(limit, 500),
+                                         contains=contains, now=now_ts())
+            return envelope(conn, rows, **meta)
     return _guard(run)
 
 
 @server.tool()
-def new_jobs_by_category(days: int = 7, limit: int = 10, company: str | None = None,
-                         contains: bool = False) -> dict:
-    """最近 N 天新开的岗位按职类统计（没有职类的归到「未分类」），按数量降序。
-    company 可选：只统计这家公司。回答「最近哪类职位新增最多」用它，不要自己比对两次 search 结果。"""
+def new_jobs_by_category(days: int | None = None, limit: int = 10, company: str | None = None,
+                         contains: bool = False, period: Period | None = None,
+                         start_date: str | None = None, end_date: str | None = None) -> dict:
+    """首次收录的岗位按当前职类统计，不含重新开放。company 可选。total 表示职类数。
+    days 为滚动天数，默认 7 天。自然周或月用 period。具体日期用 start_date 与 end_date。
+    三种时间口径互斥，自然日按北京时间，周一为周首。"""
     def run():
         with db("jobs") as conn:
-            since = q.lookback_since(days, now=now_ts())
-            meta = {}
-            rows = q.new_jobs_by_category(conn, since=since, limit=min(limit, 50),
-                                          company=company, contains=contains, meta=meta)
-            return envelope(conn, rows, since=since, **meta)
+            rows, meta = q.change_report(conn, days=days, period=period, start_date=start_date, end_date=end_date,
+                                         company=company, by="category", limit=min(limit, 50),
+                                         contains=contains, now=now_ts())
+            return envelope(conn, rows, **meta)
     return _guard(run)
 
 

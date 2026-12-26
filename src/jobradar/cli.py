@@ -691,20 +691,13 @@ def cmd_show(args):
 
 def cmd_diff(args):
     with _open("jobs") as conn:
-        since = q.lookback_since(args.days, now=now_ts())
-        meta = {}
-        if args.by:
-            rows = q.new_jobs_by_category(conn, since=since, limit=args.limit, company=args.company,
-                                          contains=args.contains, meta=meta)
-            _company_note(args.company, meta.get("company_match"))
-            _emit(args, envelope(conn, rows, since=since, by=args.by, **meta))
-            return
-        rows = q.recent_changes(conn, since=since, company=args.company,
-                                types=args.types.split(",") if args.types else None, limit=args.limit,
-                                contains=args.contains, meta=meta)
+        rows, meta = q.change_report(
+            conn, days=args.days, period=args.period.replace("-", "_") if args.period else None,
+            start_date=args.start_date, end_date=args.end_date, company=args.company, by=args.by,
+            types=args.types.split(",") if args.types is not None else None,
+            limit=args.limit, contains=args.contains, now=now_ts())
         _company_note(args.company, meta.get("company_match"))
-        _emit(args, envelope(conn, rows, since=since, **meta))
-
+        _emit(args, envelope(conn, rows, **meta))
 
 
 def cmd_compare(args):
@@ -1047,7 +1040,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("job_id")
 
     sp = add("diff", cmd_diff, "最近 N 天的新开/下架/变更")
-    sp.add_argument("--days", type=int, default=7)
+    sp.add_argument("--days", type=int, help="过去 N × 24 小时。未指定时间范围时默认过去 7 天")
+    sp.add_argument("--period", choices=[p.replace("_", "-") for p in q.PERIODS],
+                    help="北京时间自然日、周或月。每周从周一开始")
+    sp.add_argument("--start-date", help="北京时间起始日 YYYY-MM-DD，与 --end-date 同用")
+    sp.add_argument("--end-date", help="北京时间结束日 YYYY-MM-DD，含当天，最晚到查询时刻")
     sp.add_argument("--company", help="公司名；与 --by 一起用时会真的只统计这家公司")
     sp.add_argument("--contains", action="store_true", help="--company 按子串匹配")
     sp.add_argument("--types", help="逗号分隔：open,close,change,reopen")
