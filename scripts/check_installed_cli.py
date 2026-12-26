@@ -65,6 +65,30 @@ print(json.dumps({"version": jobradar.__version__, "module": jobradar.__file__, 
 '''
 
 
+MCP_CLIENT = r'''
+import asyncio, json, os, sys
+from mcp import ClientSession, StdioServerParameters, stdio_client
+
+async def probe():
+    params = StdioServerParameters(command=sys.argv[1],
+        env={"JOBRADAR_HOME": os.environ["JOBRADAR_HOME"], "PYTHONUTF8": "1",
+             "JOBRADAR_BUILD_SEARCH_INDEX": "0"})
+    async with stdio_client(params) as (reader, writer):
+        async with ClientSession(reader, writer) as session:
+            init = await session.initialize()
+            tools = await session.list_tools()
+            detail = await session.call_tool("get_job", {"job_id": "smoke:2", "also": ["missing:3", "smoke:1"],
+                                                        "focus": ["degree"]})
+            bad = await session.call_tool("recent_changes", {"days": 7, "period": "today"})
+            if detail.is_error:
+                raise RuntimeError("MCP detail lookup failed")
+            print(json.dumps({"version": init.server_info.version, "tools": sorted(t.name for t in tools.tools),
+                              "detail": json.loads(detail.content[0].text), "invalid_rejected": bad.is_error}))
+
+asyncio.run(probe())
+'''
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--python", type=Path, default=Path(sys.executable))
@@ -79,6 +103,7 @@ def main():
     for key in ("PYTHONPATH", "PYTHONHOME"):
         env.pop(key, None)
     env["PYTHONUTF8"] = "1"
+    env["JOBRADAR_BUILD_SEARCH_INDEX"] = "0"
     args.workdir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="jobradar-install-", dir=args.workdir.resolve()) as directory:
         env["JOBRADAR_HOME"] = directory
@@ -133,7 +158,48 @@ def main():
         check("compact-text-detail",response["results"][0]["description"] == "完整中文正文 PyTorch CUDA")
         response = json.loads(run([cli,"search","--text","PyTorch CUDA"]))
         check("compact-text-search",response["total"] == 1)
+
+        def query(*params):
+            return json.loads(run([cli, *params]))
+
+        scope = ("search", "--type", "campus", "--company", "中核", "--sort-by", "recent",
+                 "--source-state", "unknown", "--limit", "1")
+        first = query(*scope)
+        check("search-receipt", first["query"]["source_state"] == "unknown"
+              and first["query"]["sort_by"] == "recent" and first["total"] == 2 and first["next_page"])
+        second = query(*scope, "--after", first["next_page"])
+        check("search-pagination", second["page"] == {"first": 2, "last": 2, "remaining": 0}
+              and second["next_page"] is None
+              and {first["results"][0]["id"], second["results"][0]["id"]} == {"smoke:1", "smoke:2"})
+        review = query("search", "--type", "campus", "--missing-field", "deadline")
+        check("missing-deadline", review["review_only"] and review["query"]["missing_field"] == "deadline"
+              and [r["id"] for r in review["results"]] == ["smoke:2"])
+        ambiguous = query("show", "--url", "https://example.invalid/job")
+        check("ambiguous-link", not ambiguous["results"] and ambiguous["url_match"]["match"] == "ambiguous"
+              and {r["id"] for r in ambiguous["url_match"]["candidates"]} == {"smoke:1", "smoke:2"})
+        detail = query("show", "smoke:2", "--also", "missing:3", "--also", "smoke:1", "--focus", "degree",
+                       "--previous-as-of", first["data_as_of"])
+        check("ordered-detail", [r["id"] for r in detail["results"]] == ["smoke:2", "smoke:1"]
+              and [s["result_position"] for s in detail["request_slots"]] == [1, None, 2]
+              and detail["missing_job_ids"] == ["missing:3"] and not detail["data_as_of_changed"])
+        passage = detail["results"][1]["passages"][0]
+        check("evidence-offset", passage["field"] == "requirements" and passage["topics"] == ["degree"]
+              and passage["text"] == "本科及以上"[passage["start"]:passage["end"]] == "本科及以上")
+        check("unknown-evidence", not detail["results"][0]["passages"]
+              and detail["results"][0]["unmatched_topics"] == ["degree"])
+        window = query("diff", "--period", "this-week", "--by", "company", "--type", "campus")
+        check("change-window", window["window"]["timezone"] == "Asia/Shanghai"
+              and window["window"]["period"] == "this_week")
         run([mcp, "--help"])
+        handshake = json.loads(run([python, "-I", "-c", MCP_CLIENT, mcp]))
+        check("mcp-stdio-fresh-wheel", handshake["version"] == info["version"] and handshake["tools"] == [
+            "calendar", "company_trend", "compare_roles", "data_status", "get_job",
+            "new_jobs_by_category", "recent_changes", "search_jobs", "stats"])
+        check("mcp-ordered-detail", all(handshake["detail"][key] == detail[key]
+              for key in ("data_as_of", "request_slots", "missing_job_ids"))
+              and [r["id"] for r in handshake["detail"]["results"]] == ["smoke:2", "smoke:1"]
+              and handshake["detail"]["results"][1]["passages"] == [passage])
+        check("mcp-invalid-window", handshake["invalid_rejected"])
         print(json.dumps({"version": info["version"], "direct_url": info["direct_url"],
                           "checks_passed": len(checks), "checks": checks, "mcp_help": "passed"},
                          ensure_ascii=False))
