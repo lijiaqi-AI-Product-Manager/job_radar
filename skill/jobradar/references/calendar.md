@@ -21,6 +21,18 @@
 - `jd_status=linked` 时用 `jd_company` 继续查岗位。`blocked` 时给出可确认的日历事实、原入口及 `hint` 的限制，不尝试绕过访问限制。
 - 城市、届次、方向、截止日可能缺失。筛选为空时先说明哪些字段限制了命中，再单列去掉该字段后的补查。`advice` 的含义要带给用户。
 
+## “只看这周新发布的”
+
+用 `search_jobs`，`source_date_after` 和 `source_date_before` 给出本周一至今天的本地日期，含两端。
+传 `source_date_kind=published`、`sort_by=source_date`。只看官方单个岗位时再限定 `source_kind=official` 与 `record_kind=position`。
+CLI 的同名选项用连字符，例如 `--source-date-kind published --sort-by source_date`。
+回答“来源标注在这段时间发布”，保留原始日期与入口。不要承诺首次发布。
+
+`publish_at` 是历史字段，不能按字面一概视为发布日。`source_date_kind` 按当前适配器判断日期口径，
+并未保存每条历史记录的原始字段。`updated` 表示更新时间，`mixed` 表示发布和更新共用一列，
+`notice` 属于公告，`unverified` 是口径待核对，`missing` 是没有来源日期。未知不等于没有发布。
+补查这几类时另列，不能把它们计入用户要求的发布数量。按来源日期排序而没有限定日期时，缺失排最后。
+
 ## 时间窗口
 
 - `period` 可选 `today`、`yesterday`、`this_week`、`last_week`、`this_month`、`last_month`。周一零点起算，当前周期只算到查询时刻。CLI 用连字符，例如 `--period this-week`。

@@ -199,6 +199,37 @@ SOURCE_FILTERS = {
 }
 
 
+SOURCE_DATE_KINDS = ("published", "updated", "mixed", "notice", "unverified", "missing")
+
+
+def _source_date_rule(info):
+    """Current adapter semantics only. Historical rows do not retain the raw key."""
+    if info.get("record_kind") == "recruitment_notice":
+        return "notice"
+    if info.get("record_kind") != "position":
+        return "unverified"
+    adapter = info.get("adapter")
+    if adapter in {"baidu", "jd", "hotjob", "feishu_atsx", "yunjiuye"}:
+        return "published"
+    if adapter in {"tencent", "netease"}:
+        return "updated"
+    if adapter in {"alibaba", "beisen", "meituan"}:
+        return "mixed"
+    return "unverified"
+
+
+def _source_date_filter(kind):
+    from jobradar.source_catalog import catalog
+
+    if kind == "missing":
+        return ("j.publish_at IS NULL",)
+    inverse = kind == "unverified"
+    ids = [sid for sid, info in catalog().items() if (_source_date_rule(info) == kind) != inverse]
+    operator = "NOT IN" if inverse else "IN"
+    return (f"j.publish_at IS NOT NULL AND j.source_id {operator} (SELECT value FROM json_each(?))",
+            json.dumps(ids))
+
+
 def _source_fields(info):
     enabled = info.get("enabled")
     return {
@@ -257,6 +288,7 @@ def _source_annotations(conn, rows, *, clock=None):
         info = sources.get(row["source_id"], {})
         enabled = info.get("enabled")
         row.update(_source_fields(info))
+        row["source_date_kind"] = _source_date_rule(info) if row.get("publish_at") else "missing"
         row.update(source_last_status=status, source_last_run=attempt,
                    source_last_ok=stamp, source_age_hours=round(age, 2) if age is not None else None,
                    source_stale=stale, source_enabled=enabled,
@@ -506,7 +538,9 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
                 exclude_keywords=None, exclude_companies=None,
                 include_unknown_grad_year=False, include_frontline=False,
                 exclude_categories=None, observed_only=False, degree=None, sort_by=None,
-                source_kind=None, record_kind=None, source_state=None, after=None, _with_text=False, _clock=None) -> list[dict]:
+                source_kind=None, record_kind=None, source_state=None, after=None,
+                source_date_after=None, source_date_before=None, source_date_kind=None,
+                _with_text=False, _clock=None) -> list[dict]:
     """keyword 只匹配标题；text 为全文检索：空格分隔的每个词都须出现在标题或 JD 原文中（需要 text_conn）。
 
     meta 传入 dict 时写入 `company_match`（命中方式/候选），供 CLI/MCP 回显"这是猜的还是确定的"。
@@ -527,8 +561,19 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
     positive(limit)
     if degree is not None and degree not in DEGREES:
         raise ValueError("degree 必须是求职者的学历，可选大专、本科、硕士、博士")
-    if sort_by is not None and sort_by not in ("deadline", "recent"):
-        raise ValueError("sort_by 请选择 deadline（截止日优先）或 recent（最近观测优先）")
+    if sort_by is not None and sort_by not in ("deadline", "recent", "source_date"):
+        raise ValueError("sort_by 请选择 deadline、recent 或 source_date")
+    _date_parameter(source_date_after, "source_date_after")
+    _date_parameter(source_date_before, "source_date_before")
+    date_window = bool(source_date_after or source_date_before)
+    if source_date_before and source_date_after and source_date_before < source_date_after:
+        raise ValueError("来源日期范围起止颠倒")
+    if source_date_kind is not None and source_date_kind not in SOURCE_DATE_KINDS:
+        raise ValueError("source_date_kind 只支持 " + "、".join(SOURCE_DATE_KINDS))
+    if source_date_kind == "missing" and date_window:
+        raise ValueError("日期缺失不能同时限定来源日期范围")
+    effective_sort = sort_by or ("deadline" if deadline_before or deadline_after else
+                                 "source_date" if date_window else "first_seen")
     if type(dedupe) is not bool:
         raise ValueError("dedupe 必须为布尔值")
     if type(observed_only) is not bool:
@@ -664,6 +709,12 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         add("j.apply_end IS NOT NULL AND j.apply_end <= ?", deadline_before, field="apply_end")
     if deadline_after:
         add("j.apply_end IS NOT NULL AND j.apply_end >= ?", deadline_after, field="apply_end")
+    if source_date_kind:
+        add(*_source_date_filter(source_date_kind), field="publish_at")
+    if source_date_after:
+        add("j.publish_at >= ?", source_date_after, field="publish_at")
+    if source_date_before:
+        add("j.publish_at <= ?", source_date_before, field="publish_at")
     if frontline_clause:
         # 先按公司、城市、类型等条件缩小范围，避免对整库先做标题规则。
         add(frontline_clause, field="frontline")
@@ -679,7 +730,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
     from_sql = " FROM job j JOIN company c ON c.id = j.company_id"
     if (terms and os.environ.get("JOBRADAR_BUILD_SEARCH_INDEX") != "1"
             and any((company, category, city, recruit_type, grad_year, keyword,
-                     deadline_before, deadline_after, exclude_store, cities, exclude_cities,
+                     deadline_before, deadline_after, date_window, source_date_kind, exclude_store, cities, exclude_cities,
                      exclude_keywords, exclude_companies, exclude_categories, observed_only, degree, source_filters))):
         # 只在集合足够小时使用主键读取；较大集合继续原路径，不截断匹配结果。
         with closing(conn.execute("SELECT j.id" + from_sql + " WHERE " + " AND ".join(where), args)) as cursor:
@@ -700,9 +751,11 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
     where_sql = (" WHERE " + " AND ".join(where)) if where else ""
     def order_by(alias):
         tail = f"{alias}.first_seen DESC, {alias}.id"
-        if sort_by == "recent":
+        if effective_sort == "recent":
             return f"{alias}.last_seen DESC, " + tail
-        if sort_by == "deadline" or deadline_before or deadline_after:
+        if effective_sort == "source_date":
+            return f"{alias}.publish_at IS NULL, {alias}.publish_at DESC, " + tail
+        if effective_sort == "deadline":
             return f"{alias}.apply_end IS NULL, {alias}.apply_end, " + tail
         return tail
 
@@ -720,7 +773,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         # 只对排名所需字段排序。折叠后的总数在 LIMIT 前统计一次，其余字段只查当页。
         total_column = ", COUNT(*) OVER () AS _total" if meta is not None else ""
         total_result = ", page._total" if meta is not None else ""
-        sql = (f"WITH ranked AS (SELECT j.rowid AS rid, j.id, j.apply_end, j.last_seen, j.first_seen,"
+        sql = (f"WITH ranked AS (SELECT j.rowid AS rid, j.id, j.apply_end, j.publish_at, j.last_seen, j.first_seen,"
                f" COUNT(*) OVER (w ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS variants,"
                f" ROW_NUMBER() OVER w AS rn {from_sql}{where_sql}"
                f" WINDOW w AS ({part} ORDER BY j.last_seen DESC, j.first_seen, j.id)),"
@@ -771,9 +824,12 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
                          "或改用标题关键词/正文检索，不会自动放宽为整个大类")
         if category and category_match.get("title_term"):
             hints.append(f"已在机械/电气职类内筛选标题明写「{category_match['title_term']}」的岗位")
+        if date_window or source_date_kind or effective_sort == "source_date":
+            hints.append("来源日期根据本版适配器区分发布、更新、混用或公告，不能直接作为雇主首次发布日期")
         coverage = {}
         for field, label, enabled in (("degree_min", "学历", degree is not None),
                                        ("grad_year", "届次", grad_year is not None),
+                                       ("publish_at", "来源日期", date_window or bool(source_date_kind)),
                                        ("apply_end", "截止日", bool(deadline_before or deadline_after))):
             if not enabled:
                 continue
@@ -837,11 +893,13 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
             company=company, category=category, keyword=keyword, text=text, cities=wanted_cities,
             exclude_cities=exclude_cities, exclude_companies=exclude_companies, exclude_keywords=exclude_keywords,
             exclude_categories=exclude_categories, recruit_type=recruit_type, grad_year=grad_year,
+            source_date_after=source_date_after, source_date_before=source_date_before,
+            source_date_kind=source_date_kind,
             degree=degree, deadline_before=deadline_before, deadline_after=deadline_after, **source_filters,
         )
         meta["query"] = {
             "query_at": clock, "as_of_date": today, "limit": limit, "dedupe": dedupe,
-            "sort_by": sort_by or ("deadline" if deadline_before or deadline_after else "first_seen"),
+            "sort_by": effective_sort,
             "frontline_mode": frontline_mode, "observed_only": observed_only, "include_closed": include_closed,
             "include_unknown_grad_year": include_unknown_grad_year, "contains": contains,
             **{key: value for key, value in criteria.items() if value},
@@ -1157,7 +1215,8 @@ def compare_roles(jobs_conn, text_conn, companies, category=None, *, keyword=Non
                   include_frontline=False, exclude_categories=None, source_kind=None, record_kind=None,
                   source_state=None, observed_only=False, dedupe=False, degree=None, sort_by=None,
                   cities=None, exclude_cities=None, exclude_keywords=None, include_unknown_grad_year=False,
-                  deadline_before=None, deadline_after=None) -> dict:
+                  deadline_before=None, deadline_after=None, source_date_after=None, source_date_before=None,
+                  source_date_kind=None) -> dict:
     """每家公司取 per_company 个同类岗位（按职类、标题关键词和/或 JD 全文）及其 JD 原文。对比由调用方（agent）完成。
     空列表需结合 company_matches、company_filters 区分主体未收录、歧义和筛选后无结果。"""
     if not category and not keyword and not text:
@@ -1177,6 +1236,8 @@ def compare_roles(jobs_conn, text_conn, companies, category=None, *, keyword=Non
                            include_frontline=include_frontline, exclude_categories=exclude_categories,
                            cities=cities, exclude_cities=exclude_cities, exclude_keywords=exclude_keywords,
                            deadline_after=deadline_after, deadline_before=deadline_before,
+                           source_date_after=source_date_after, source_date_before=source_date_before,
+                           source_date_kind=source_date_kind,
                            source_state=source_state, source_kind=source_kind, record_kind=record_kind,
                            observed_only=observed_only, include_unknown_grad_year=include_unknown_grad_year,
                            dedupe=dedupe, degree=degree, sort_by=sort_by, _with_text=True, _clock=clock)

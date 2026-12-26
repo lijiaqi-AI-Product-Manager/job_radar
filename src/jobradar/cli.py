@@ -652,6 +652,8 @@ def cmd_search(args):
         rows = q.search_jobs(conn, company=args.company, category=args.category, city=args.city,
                              recruit_type=args.type, grad_year=args.grad_year, keyword=args.keyword,
                              text=args.text, text_conn=text, include_closed=args.include_closed,
+                             source_date_after=args.source_date_after, source_date_before=args.source_date_before,
+                             source_date_kind=args.source_date_kind,
                              observed_only=args.observed_only, degree=args.degree, sort_by=args.sort_by,
                              source_kind=args.source_kind, record_kind=args.record_kind, source_state=args.source_state,
                              limit=args.limit, after=args.after, contains=args.contains, meta=meta,
@@ -714,6 +716,8 @@ def cmd_compare(args):
                               city=args.city, recruit_type=args.type, grad_year=args.grad_year,
                               include_frontline=args.include_frontline, exclude_categories=args.exclude_category,
                               source_kind=args.source_kind, source_state=args.source_state, record_kind=args.record_kind,
+                              source_date_after=args.source_date_after, source_date_before=args.source_date_before,
+                              source_date_kind=args.source_date_kind,
                               observed_only=args.observed_only, dedupe=args.dedupe, degree=args.degree, sort_by=args.sort_by,
                               cities=args.cities, exclude_cities=args.exclude_city, exclude_keywords=args.exclude_keyword,
                               include_unknown_grad_year=args.include_unknown_grad_year,
@@ -979,7 +983,10 @@ def _version() -> str:
 
 def _add_role_filters(sp):
     sp.add_argument("--degree", choices=["大专", "本科", "硕士", "博士"], help="按求职者学历初筛，资格以原文为准")
-    sp.add_argument("--sort-by", choices=["deadline", "recent"], help="截止日优先（未知在后）或最近观测优先")
+    sp.add_argument("--sort-by", choices=["deadline", "recent", "source_date"], help="按截止日、最近观测或来源日期排序")
+    sp.add_argument("--source-date-after", help="来源日期不早于该日，含边界 YYYY-MM-DD")
+    sp.add_argument("--source-date-before", help="来源日期不晚于该日，含边界 YYYY-MM-DD")
+    sp.add_argument("--source-date-kind", choices=q.SOURCE_DATE_KINDS, help="按来源字段口径筛选，不能保证是首次发布")
     sp.add_argument("--cities", nargs="+", help="多个城市取并集，不能与--city同时使用")
     sp.add_argument("--exclude-city", action="append", help="排除任一列出的城市，可重复")
     sp.add_argument("--exclude-keyword", action="append", help="排除标题字面量，可重复；不代表语义排除")

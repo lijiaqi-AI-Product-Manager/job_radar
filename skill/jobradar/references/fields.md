@@ -82,6 +82,7 @@
 | `degree_match` | 使用学历筛选时，`structured` 是结构化最低学历符合，`conflict` 提醒正文有矛盾；均需核对其他资格 |
 | `degree_filter` | 搜索结果外层的学历筛选说明，`returned_conflicts` 仅统计本页冲突项 |
 | `department` | 部门/事业群 |
+| `publish_at` / `source_date_kind` | 来源日期和适配器口径，区分发布、更新、混用、公告、未核实与缺失。不能据此断言企业首次发布 |
 | `first_seen` | 数据中第一次观测的时间，不代表企业首次发布时间 |
 | `last_seen` | 来源列表最近一次看到记录的时间；是否可投还需结合截止日与下架状态 |
 | `text_observed_at` | `show` 的正文观测批次时间；复用原文时保留旧值，不等于列表刷新时间 |
