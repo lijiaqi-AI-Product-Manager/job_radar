@@ -10,6 +10,7 @@ import os
 import re
 import sqlite3
 import unicodedata
+from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from contextlib import closing
 from datetime import date, timedelta
@@ -1113,43 +1114,92 @@ def new_jobs_by_category(conn, *, since, until=None, limit=20, company=None, con
     return out
 
 
-def company_trend(conn, company, *, until, step_days=7, contains=False, meta=None) -> list[dict]:
-    """从该公司最早岗位出现之日起，每 step_days 采样一次"当日在招岗位数"，最后一个点落在 until。
-    注意：按 first_seen/closed_at 还原，岗位若曾关闭又重开，中间的空档不会体现。"""
+def company_trend(conn, company, *, until, step_days=7, contains=False, meta=None,
+                  recruit_type=None, start_date=None, end_date=None) -> list[dict]:
+    """Reconstruct active intervals from state events and apply the recorded deadline."""
     positive(step_days, "step_days")
     if step_days > 366:
         raise ValueError("step_days 不能超过 366")
     _company_parameter(company)
+    _filter_domains(recruit_type=recruit_type)
+    if start_date is not None or end_date is not None:
+        event_window(start_date=start_date, end_date=end_date, now=until)
     match = resolve_company(conn, company, contains=contains)
+    scope = {"timezone": "Asia/Shanghai", "count_unit": "records", "recruit_type": recruit_type,
+             "step_days": step_days, "requested_start": start_date, "requested_end": end_date,
+             "first_observation": None, "sample_start": None, "sample_end": None, "history_short": False,
+             "records_without_state_events": 0, "classification_basis": "current_record",
+             "deadline_basis": "current_record"}
     if meta is not None:
-        meta["company_match"] = match.as_meta()
+        meta.update(company_match=match.as_meta(), trend_scope=scope)
     clause, args = _company_sql(match)
+    if recruit_type:
+        clause += " AND j.recruit_type=?"
+        args.append(recruit_type)
     rows = conn.execute(
-        f"""SELECT j.first_seen, j.closed_at, j.apply_end FROM job j JOIN company c ON c.id = j.company_id
-           WHERE {clause}""",
-        tuple(args),
-    ).fetchall()
+        "SELECT j.id, j.first_seen, j.closed_at, j.apply_end FROM job j JOIN company c ON c.id=j.company_id"
+        f" WHERE {clause} AND j.first_seen<=?", (*args, until)).fetchall()
     if not rows:
         return []
-    spans = [(shanghai_date(r["first_seen"]), shanghai_date(r["closed_at"]) if r["closed_at"] else None,
-              r["apply_end"]) for r in rows]
-    start = date.fromisoformat(min(s for s, _, _ in spans))
-    end = date.fromisoformat(shanghai_date(until))
+    day = lru_cache(maxsize=4096)(shanghai_date)
+    earliest = day(min(row["first_seen"] for row in rows))
+    start = max(start_date or earliest, earliest)
+    end = end_date or day(until)
+    scope.update(first_observation=earliest, history_short=bool(start_date and start_date < earliest))
     if start > end:
         return []
-    points, p = [], start
-    while p <= end:
-        points.append(p)
-        p += timedelta(days=step_days)
+    begin = date.fromisoformat(start)
+    span = (date.fromisoformat(end) - begin).days
+    points = [(begin + timedelta(days=n)).isoformat() for n in range(0, span + 1, step_days)]
     if points[-1] != end:
         points.append(end)
+    scope.update(sample_start=start, sample_end=end)
+
+    # Use the last state on each Beijing day, up to the actual query time.
+    # A first reopen without an open can follow an already expired import.
+    # Full timestamps and event IDs break ties before mapping changes to days.
+    events = defaultdict(list)
+    for job_id, ts, kind in conn.execute(
+            "SELECT e.job_id, e.ts, e.type FROM job j JOIN company c ON c.id=j.company_id"
+            f" JOIN job_event e ON e.job_id=j.id WHERE {clause}"
+            " AND e.type IN ('open','close','reopen') ORDER BY e.job_id, e.ts, e.id", args):
+        events[job_id].append((ts, kind))
+    changes = [0] * (len(points) + 1)
+    for job_id, seen, closed, deadline in rows:
+        history = events.get(job_id, [])
+        if not history:
+            scope["records_without_state_events"] += 1
+        # No complete historical revisions of changing deadlines are stored.
+        # Keep the last known deadline inclusive, as in current search.
+        bound = bisect_right(points, deadline) if deadline else len(points)
+        if closed and closed <= until:
+            bound = min(bound, bisect_left(points, day(closed)))
+        opened = seen if not history or history[0][1] == "close" else None
+        for ts, kind in history:
+            if ts > until:
+                break
+            if kind == "close":
+                if opened is not None:
+                    _add_span(changes, points, day(opened), min(bound, bisect_left(points, day(ts))))
+                    opened = None
+            elif opened is None:
+                opened = max(seen, ts)
+        if opened is not None:
+            _add_span(changes, points, day(opened), bound)
+    active = 0
     out = []
-    for p in points:
-        iso = p.isoformat()
-        n = sum(1 for s, c, deadline in spans if s <= iso and (c is None or c > iso)
-                and (deadline is None or deadline >= iso))
-        out.append({"date": iso, "open": n})
+    for index, point in enumerate(points):
+        active += changes[index]
+        out.append({"date": point, "open": active})
     return out
+
+
+def _add_span(changes, days, start_date, end_index):
+    """Range updates avoid testing every record against every sample."""
+    first = bisect_left(days, start_date)
+    if first < end_index:
+        changes[first] += 1
+        changes[end_index] -= 1
 
 
 def source_inventory(conn, *, now: str) -> list[dict]:

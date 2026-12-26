@@ -41,6 +41,15 @@ CLI 的同名选项用连字符，例如 `--source-date-kind published --sort-by
 `distinct_jobs` 为涉及的不同记录数。岗位重开后再次下架可能产生多次事件。按公司看 `by_type` 和 `latest_event_at`。
 用户要具体链接时保留公司、类型、时间、事件名，移除 `by` 后查明细。返回受限时说明只列了部分公司。
 
+## “这家公司上个月的校招岗位数怎么变？”
+
+`company_trend` 传公司全名、`recruit_type=campus`、上个月首尾 `start_date` / `end_date` 和采样间隔 `step_days`。
+先读 `trend_scope.sample_start` 与 `sample_end`。`history_short=true` 表示起点早于最早观测，不能把缺少的日期填零。
+只有一个点时只报该点。变化按实际首尾计，基数为零不报百分比。
+底层依据收录、下架、重开事件恢复间隔。缺少状态事件的记录按首次观测与确认下架日估算，
+`records_without_state_events` 给出数量。公司、渠道和截止日沿用当前记录，无法完整还原历史字段变更。
+`open` 的单位是记录，同岗多条和公告可能影响数量，不能解读为招聘人数或已录取人数。
+
 ## 时间窗口
 
 - `period` 可选 `today`、`yesterday`、`this_week`、`last_week`、`this_month`、`last_month`。周一零点起算，当前周期只算到查询时刻。CLI 用连字符，例如 `--period this-week`。

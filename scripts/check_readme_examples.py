@@ -75,7 +75,9 @@ def _query(arguments, jobs, texts, calendar, *, meta=None):
         meta.update(info)
         return len(events)
     if command == "trends":
-        return len(q.company_trend(jobs, arguments.company, until=q.now_ts(), step_days=arguments.step_days))
+        return len(q.company_trend(jobs, arguments.company, until=q.now_ts(), step_days=arguments.step_days,
+                                   recruit_type=arguments.type, start_date=arguments.start_date,
+                                   end_date=arguments.end_date))
     if command == "stats":
         return q.data_summary(jobs, texts)["open_jobs"]
     if command in {"sources", "doctor"}:

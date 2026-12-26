@@ -290,13 +290,18 @@ def compare_roles(companies: list[str], category: str | None = None, keyword: st
 
 
 @server.tool()
-def company_trend(company: str, step_days: int = 7, contains: bool = False) -> dict:
-    """某公司在招岗位数随时间的变化（每 step_days 天一个点）。"""
+def company_trend(company: str, step_days: int = 7, contains: bool = False,
+                  recruit_type: Literal["campus", "intern", "social"] | None = None,
+                  start_date: str | None = None, end_date: str | None = None) -> dict:
+    """按 open、close、reopen 还原公司岗位记录数。可按当前招聘类型过滤。
+    日期范围为同时指定的 start_date 和 end_date，按北京时间含两端。step_days 采样间隔，默认 7 天。
+    读 trend_scope 的实际起止和历史不足提示。按当前归属与截止日推算，不能推断招聘人数。"""
     def run():
         with db("jobs") as conn:
             meta = {}
             rows = q.company_trend(conn, company, until=now_ts(), step_days=step_days,
-                                   contains=contains, meta=meta)
+                                   contains=contains, meta=meta, recruit_type=recruit_type,
+                                   start_date=start_date, end_date=end_date)
             return envelope(conn, rows, company=company, **meta)
     return _guard(run)
 

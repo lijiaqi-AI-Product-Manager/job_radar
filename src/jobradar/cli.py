@@ -729,7 +729,8 @@ def cmd_compare(args):
 def cmd_trends(args):
     with _open("jobs") as conn:
         meta = {}
-        rows = q.company_trend(conn, args.company, until=now_ts(), step_days=args.step_days, meta=meta)
+        rows = q.company_trend(conn, args.company, until=now_ts(), step_days=args.step_days, meta=meta,
+                               recruit_type=args.type, start_date=args.start_date, end_date=args.end_date)
         _company_note(args.company, meta.get("company_match"))
         _emit(args, envelope(conn, rows, company=args.company, **meta))
 
@@ -1085,6 +1086,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add("trends", cmd_trends, "某公司在招岗位数随时间变化")
     sp.add_argument("company")
     sp.add_argument("--step-days", type=int, default=7)
+    sp.add_argument("--type", choices=["campus", "intern", "social"], help="按当前招聘类型还原历史观测范围")
+    sp.add_argument("--start-date", help="北京时间起始日，与 --end-date 同用")
+    sp.add_argument("--end-date", help="北京时间截至日，含当天")
 
     sp = add("calendar", cmd_calendar, "招聘日历：各公司批次、网申时间、投递入口（含抓不到 JD 的大厂）")
     sp.add_argument("--group", help="集团，如 阿里巴巴")
