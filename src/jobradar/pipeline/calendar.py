@@ -221,28 +221,35 @@ def match_targets(targets: dict, companies: set[str]) -> dict[str, list[str]]:
     """
     aliases = targets.get("aliases") or {}
     names = [t for t, _ in target_names(targets)]
-    exact: dict[str, list[str]] = {}
-    for t in names:
-        keys = {t, *aliases.get(t, [])}
-        for c in companies:
-            if c in keys:
-                exact.setdefault(c, []).append(t)
-    out: dict[str, list[str]] = {t: [] for t in names}
-    for c in companies:
-        if c in exact:
-            for t in exact[c]:
-                out[t].append(c)
+    # 任何合格的包含关系都共享至少一个连续双字。索引只淘汰不可能
+    # 匹配的候选，最终仍按原有双向包含规则、最长键及并列归属判断。
+    owners: dict[str, set[str]] = defaultdict(set)
+    for name in names:
+        for key in (name, *aliases.get(name, [])):
+            owners[key].add(name)
+    by_pair: dict[str, set[str]] = defaultdict(set)
+    for key in owners:
+        for i in range(len(key) - 1):
+            by_pair[key[i:i + 2]].add(key)
+
+    out: dict[str, list[str]] = {name: [] for name in names}
+    for company in companies:
+        if company in owners:
+            for name in owners[company]:
+                out[name].append(company)
             continue
-        candidates = []
-        for t in names:
-            keys = [t, *aliases.get(t, [])]
-            score = max((len(k) for k in keys if _matches(k, c)), default=0)
-            if score:
-                candidates.append((score, t))
-        strongest = max((score for score, _ in candidates), default=0)
-        for score, t in candidates:
-            if score == strongest:
-                out[t].append(c)
+        if len(company) < 2:
+            continue
+        candidates: set[str] = set()
+        for i in range(len(company) - 1):
+            candidates.update(by_pair.get(company[i:i + 2], ()))
+        matches = [key for key in candidates if _matches(key, company)]
+        if not matches:
+            continue
+        longest = max(map(len, matches))
+        winners = {name for key in matches if len(key) == longest for name in owners[key]}
+        for name in winners:
+            out[name].append(company)
     return {t: sorted(v) for t, v in out.items()}
 
 
