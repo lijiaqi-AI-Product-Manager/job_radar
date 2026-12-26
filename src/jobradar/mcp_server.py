@@ -184,10 +184,13 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
 
 
 @server.tool()
-def get_job(job_id: str, also: list[str] | None = None, previous_as_of: str | None = None,
+def get_job(job_id: str | None = None, also: list[str] | None = None, previous_as_of: str | None = None,
             focus: list[Literal["attendance", "duration", "work_mode", "conversion", "arrival", "pay",
-                                "experience", "degree", "major", "language"]] | None = None) -> dict:
+                                "experience", "degree", "major", "language"]] | None = None,
+            url: str | None = None) -> dict:
     """按上一轮实际展示的 id 读取详情，含已下架岗位和可用 JD 原文。不要按新排序复查旧序号。
+    只有公开链接时可单独传 url，仅匹配本地记录，不联网。url_match.match 为 ambiguous 或 listing 时，
+    用候选标题和公司澄清后再按 ID 获取。none 只表示链接未匹配。不要传带账号或凭据的地址。
     追加 ID 放在 also 中，总计最多 20 个。按请求顺序去重，request_slots 按原顺序列出每个 ID 在
     results 的位置（从 1 开始，缺失为 null）。可传上一轮 data_as_of 标记数据时间变化。
     focus 可选，指定后仅返回所选主题的 JD 原文片段 passages，按字段标注字符区间。不要从未命中推断没有要求。
@@ -195,7 +198,8 @@ def get_job(job_id: str, also: list[str] | None = None, previous_as_of: str | No
     def run():
         with db("jobs") as conn, db("text", required=False) as text_conn:
             meta = {}
-            rows = q.get_jobs(conn, text_conn, [job_id, *(also or [])], previous_as_of=previous_as_of, focus=focus, meta=meta)
+            rows = q.lookup_job(conn, text_conn, job_id=job_id, also=also, url=url,
+                                previous_as_of=previous_as_of, focus=focus, meta=meta)
             return envelope(conn, rows, **meta)
     return _guard(run)
 

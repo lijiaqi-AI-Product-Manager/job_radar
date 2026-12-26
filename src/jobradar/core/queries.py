@@ -17,6 +17,7 @@ from datetime import date, timedelta
 from functools import lru_cache
 from itertools import combinations
 from typing import NamedTuple
+from urllib.parse import parse_qsl, urlsplit
 
 from jobradar.aliases import match_names
 from jobradar.compact_text import empty_body_ids, is_compact_text
@@ -1420,17 +1421,11 @@ def _focused_passages(row, topics):
                more_for=[name for name in topics if name in extra])
 
 
-def get_jobs(jobs_conn, text_conn, job_ids, *, previous_as_of=None, focus=None, meta=None) -> list[dict]:
-    """Read a displayed shortlist by ID. Keep a one-based map even for missing or repeated entries."""
+def _detail_options(focus, previous_as_of):
     if focus is not None:
         focus = _text_list(focus, "focus")
         if not focus or any(item not in _EVIDENCE for item in focus):
             raise ValueError("focus 请选择 " + "、".join(PASSAGE_TOPICS))
-    if not isinstance(job_ids, (tuple, list)) or not 1 <= len(job_ids) <= 20:
-        raise ValueError("每次详情查询需提供 1 至 20 个岗位 ID")
-    if any(not isinstance(i, str) or not i.strip() or len(i) > 4096 or re.search(r"[\x00-\x1f\x7f]", i)
-           for i in job_ids):
-        raise ValueError("岗位 ID 须为原始非空文本，最多 4096 字符，不含控制字符")
     if previous_as_of is not None:
         try:
             stamp = parse_ts(previous_as_of)
@@ -1438,6 +1433,93 @@ def get_jobs(jobs_conn, text_conn, job_ids, *, previous_as_of=None, focus=None, 
                 raise ValueError
         except (TypeError, ValueError):
             raise ValueError("previous_as_of 请原样传入上轮查询的 data_as_of") from None
+    return focus
+
+
+def _public_link(value):
+    """Check a lookup string only. This function never dereferences or normalizes it."""
+    message = "URL 需要公开 HTTP(S) 招聘链接，请勿提供账号、口令或会话参数"
+    if (not isinstance(value, str) or not value or len(value) > 4096
+            or re.search(r"[\s\x00-\x1f\x7f\\]", value)):
+        raise ValueError(message)
+    try:
+        parts = urlsplit(value)
+        if (parts.scheme not in ("http", "https") or not parts.hostname or parts.username is not None
+                or parts.password is not None or parts.port == 0):
+            raise ValueError
+        for raw in (parts.query, parts.fragment.split("?", 1)[-1]):
+            for key, _ in parse_qsl(raw, keep_blank_values=True):
+                if key.casefold().replace("-", "_") in {
+                    "access_token", "token", "refresh_token", "id_token", "api_key", "apikey", "password",
+                    "auth", "authorization", "session", "session_id", "sessionid", "cookie", "signature",
+                    "x_amz_signature", "private_token", "ticket",
+                }:
+                    raise ValueError
+    except ValueError:
+        raise ValueError(message) from None
+
+
+def _match_link(conn, url):
+    from jobradar.source_catalog import catalog
+
+    _public_link(url)
+    sources = catalog()
+    # One audited source maps old, broken detail URLs to a project list.
+    # Other sources are matched literally, including any query and fragment.
+    clause = "j.url=?"
+    if re.fullmatch(r"https://campus\.cec\.com\.cn/position\?positionType=[01]", url):
+        clause += " OR j.source_id='jsonportal-cec'"
+    sql = ("SELECT j.id, c.name AS company, j.source_id, j.url, j.title, j.cities, j.recruit_type"
+           " FROM job j JOIN company c ON c.id=j.company_id WHERE " + clause +
+           " ORDER BY j.last_seen DESC, j.id")
+    candidates = []
+    count = 0
+    listing = False
+    for record in conn.execute(sql, (url,)):
+        row = dict(record)
+        original = row["url"]
+        _annotate_url(row, sources.get(row["source_id"], {}))
+        if url not in (row["url"], original):
+            continue
+        listing |= row["url_scope"] == "project_listing" and url == row["url"]
+        count += 1
+        if len(candidates) < 10:
+            item = {k: row[k] for k in ("id", "company", "title", "recruit_type")}
+            item["cities"] = json.loads(row["cities"])
+            candidates.append(item)
+    mode = "none" if not count else "listing" if listing else "unique" if count == 1 else "ambiguous"
+    return {"match": mode, "total": count, "candidates": candidates, "truncated": count > len(candidates)}
+
+
+def lookup_job(jobs_conn, text_conn, *, job_id=None, also=None, url=None, focus=None, previous_as_of=None, meta=None):
+    """Use IDs when available. Never turn a common landing page into a specific record."""
+    if (also is not None and not isinstance(also, (list, tuple))) or (job_id is None) == (url is None) or (
+            url is not None and also):
+        raise ValueError("请提供岗位 ID 或单独的 URL，also 只能与 ID 一起使用")
+    if meta is not None:
+        for key in ("url_match", "found", "requested", "returned", "missing_job_ids", "request_slots",
+                    "previous_as_of", "data_as_of_changed"):
+            meta.pop(key, None)
+    if url is not None:
+        _detail_options(focus, previous_as_of)
+        match = _match_link(jobs_conn, url)
+        if meta is not None:
+            meta.update(url_match=match, found=False, returned=0)
+        if match["match"] != "unique":
+            return []
+        job_id = match["candidates"][0]["id"]
+    return get_jobs(jobs_conn, text_conn, [job_id, *(also or [])], previous_as_of=previous_as_of,
+                    focus=focus, meta=meta)
+
+
+def get_jobs(jobs_conn, text_conn, job_ids, *, previous_as_of=None, focus=None, meta=None) -> list[dict]:
+    """Read a displayed shortlist by ID. Keep a one-based map even for missing or repeated entries."""
+    focus = _detail_options(focus, previous_as_of)
+    if not isinstance(job_ids, (tuple, list)) or not 1 <= len(job_ids) <= 20:
+        raise ValueError("每次详情查询需提供 1 至 20 个岗位 ID")
+    if any(not isinstance(i, str) or not i.strip() or len(i) > 4096 or re.search(r"[\x00-\x1f\x7f]", i)
+           for i in job_ids):
+        raise ValueError("岗位 ID 须为原始非空文本，最多 4096 字符，不含控制字符")
     unique = list(dict.fromkeys(job_ids))
     matched = {r["id"]: _job_dict(r) for r in jobs_conn.execute(
         f"SELECT {_JOB_COLS} FROM job j JOIN company c ON c.id = j.company_id "

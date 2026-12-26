@@ -61,7 +61,8 @@ def _query(arguments, jobs, texts, calendar, *, meta=None):
         q.calendar_entries(calendar, meta=meta, **_kwargs(q.calendar_entries, arguments, {"type":"project_type"}))
         return meta["total"]
     if command == "show":
-        return int(q.get_job(jobs, texts, arguments.job_id) is not None)
+        return len(q.lookup_job(jobs, texts, job_id=arguments.job_id, also=arguments.also, url=arguments.url,
+                                focus=arguments.focus, previous_as_of=arguments.previous_as_of))
     if command == "compare":
         result = q.compare_roles(jobs, texts, **_kwargs(q.compare_roles, arguments,
                                    {"type":"recruit_type", "exclude_category":"exclude_categories"}))
