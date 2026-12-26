@@ -1,23 +1,127 @@
-# 从提问到交付
+# 对话里的工具调用
 
-## “本科，先看快截止的上海实习，给我一页英文清单”
+每组先给 MCP 的工具名和参数，再给等价的本地命令。选择已连接的一种入口即可。不要让求职者照抄命令。
 
-先调用 `search_jobs` 读取结构化字段。MCP 参数示例：
+## 先确认数据
+
+记录本次数据时间。只有来源异常时先定位受影响记录，避免重复下载。
 
 ```json
-{"city":"上海","recruit_type":"intern","degree":"本科","sort_by":"deadline","lang":"en","limit":10}
+{"tool":"data_status","arguments":{}}
 ```
 
-不带学历再查询一次，区分原筛选和补查。查看候选详情，单列资格矛盾、没写截止日期或需要回原站核实的记录。只返回文字时，可直接使用以下命令的摘要：
-
 ```bash
-jobradar search --city 上海 --type intern --degree 本科 --sort-by deadline --lang en --format text --limit 10
+jobradar sources --summary
 ```
 
-用户明确需要网页且平台支持本地执行和交付文件时，用相同条件导出。文件只包含本次搜索返回的候选，另行补查的岗位不会自动加入。确认文件生成且用户能访问后再给链接。若文件名已存在就另选新名称。
+## “上海的产品经理实习，本科，只看最近官网还列出的具体岗位”
+
+先按已知最低学历筛选。保留实际展示顺序，不把学历初筛当作完整资格。
+
+```json
+{"tool":"search_jobs","arguments":{"city":"上海","recruit_type":"intern","keyword":"产品经理","degree":"本科","source_kind":"official","record_kind":"position","observed_only":true,"sort_by":"recent","limit":5}}
+```
 
 ```bash
-jobradar search --city 上海 --type intern --degree 本科 --sort-by deadline --lang en --format html --limit 10 --output shortlist.html
+jobradar search --city 上海 --type intern --keyword 产品经理 --degree 本科 --source-kind official --record-kind position --observed-only --sort-by recent --limit 5
+```
+
+## “一周最多三天，能做两个月。先看第二个，再看第一个。”
+
+先从上轮实际给出的清单取值。将 `<ID2>`、`<ID1>` 换成对应岗位的 ID，`<AS_OF>` 换成该轮 `data_as_of`。若上轮只展示一条，说明缺少第二条。不要调用占位符。CLI 把值作为单独参数传入。
+
+```json
+{"tool":"get_job","arguments":{"job_id":"<ID2>","also":["<ID1>"],"previous_as_of":"<AS_OF>","focus":["attendance","duration"]}}
+```
+
+```bash
+jobradar show "<ID2>" --also "<ID1>" --previous-as-of "<AS_OF>" --focus attendance --focus duration
+```
+
+逐项引用。每周至少四天与三天上限冲突，每周三天优先不能推出最低三天。至少三个月与两个月冲突。没写的项标未知。涉及否定、条件、冲突或截断时继续读取完整原文。
+
+## “其他条件不变，换成深圳”
+
+用深圳替换上海。出勤与时长仍需逐条核对，不能只复用结构化参数。
+
+```json
+{"tool":"search_jobs","arguments":{"city":"深圳","recruit_type":"intern","keyword":"产品经理","degree":"本科","source_kind":"official","record_kind":"position","observed_only":true,"sort_by":"recent","limit":5}}
+```
+
+```bash
+jobradar search --city 深圳 --type intern --keyword 产品经理 --degree 本科 --source-kind official --record-kind position --observed-only --sort-by recent --limit 5
+```
+
+## “比较腾讯和京东的算法岗要求，每家看三条”
+
+这是新的比较请求。若实际提问仍指上轮条件，保留原条件。给出各自有效样本量、相同点、差异、关键原句和链接。
+
+```json
+{"tool":"compare_roles","arguments":{"companies":["腾讯","京东"],"category":"算法","per_company":3}}
+```
+
+```bash
+jobradar compare 腾讯 京东 --category 算法 --per-company 3
+```
+
+## “腾讯有哪些招聘批次？历史的也看看。”
+
+按批次列出来源和核实日期。日历只有样本截止日时，继续查具体岗位，不能确定整批何时结束。
+
+```json
+{"tool":"calendar","arguments":{"group":"腾讯","include_expired":true,"limit":5}}
+```
+
+```bash
+jobradar calendar --group 腾讯 --include-expired --limit 5
+```
+
+## “腾讯这周首次收录了什么岗位？”
+
+本周从北京时间周一零点算。重新开放须另查 `reopen`。零条只说明此范围找不到事件，先核对企业名称匹配情况。
+
+```json
+{"tool":"recent_changes","arguments":{"company":"腾讯","period":"this_week","types":["open"],"limit":10}}
+```
+
+```bash
+jobradar diff --company 腾讯 --period this-week --types open --limit 10
+```
+
+## “全部公司过去七天哪些职类新增较多？”
+
+这里用滚动七天。按每类的 `n` 说明，`total` 表示职类数量。
+
+```json
+{"tool":"new_jobs_by_category","arguments":{"days":7,"limit":5}}
+```
+
+```bash
+jobradar diff --days 7 --by category --limit 5
+```
+
+## “腾讯的岗位规模最近怎么变化？”
+
+报告实际可见的历史跨度和采样间隔。样本不足时只给观测值。
+
+```json
+{"tool":"company_trend","arguments":{"company":"腾讯","step_days":7}}
+```
+
+```bash
+jobradar trends 腾讯 --step-days 7
+```
+
+## “有多少岗位写了工作城市？”
+
+分清岗位字段、固定目标公司与有日历的公司。按返回的分母、范围、时间说明，别把缺少城市解释为不限工作地。
+
+```json
+{"tool":"stats","arguments":{}}
+```
+
+```bash
+jobradar stats
 ```
 
 ## 同一意图的八种表达
@@ -34,41 +138,3 @@ jobradar search --city 上海 --type intern --degree 本科 --sort-by deadline -
 | fr | Garde les autres critères, passe à Shenzhen et affiche les annonces les plus récemment observées en premier. |
 | de | Behalte die anderen Filter bei, wechsle nach Shenzhen und zeige die zuletzt gesehenen Stellen zuerst. |
 | ru | Сохрани остальные фильтры, смени город на Шэньчжэнь и покажи сначала вакансии, которые видели в источнике последними. |
-
-## “一周最多三天，只能做两个月”
-
-仅将原文明示能满足两个条件的岗位列入已核实组。“每周至少四天”明确不符；“三天优先”不能当作硬性最低要求；“实习至少三个月”与两个月冲突。没写出勤或时长时指出缺哪一项，不拿它凑足推荐数。
-
-## "腾讯这周新开了什么岗？"
-
-```bash
-jobradar diff --days 7 --company 腾讯 --types open --limit 100
-```
-
-回答要点：数据截至时间；新开数量；按职类/城市归纳；列出代表性岗位及链接。若 `results` 为空，先用 `jobradar search --company 腾讯 --limit 1` 查看 `company_match` 与 `empty_reason`，区分未收录、无当前岗位和本次筛选无匹配。
-
-## "阿里和字节的算法岗要求有什么差异？"
-
-```bash
-jobradar compare 阿里巴巴 字节跳动 --category 算法 --per-company 8
-```
-
-回答结构：
-1. 样本说明：每家取了几个岗位、数据截至何时。
-2. 共同要求（引用原文关键词）。
-3. 差异：分点列出，每点注明"阿里 JD 原文：……" / "字节 JD 原文：……"。
-4. 你的归纳（明确标注为归纳），以及样本有限的提醒。
-
-## "某某科技在招什么？"（库里没有）
-
-只有 `company_match.match=none` 才说明该名称未收录；匹配为 exact/alias/contains 但结果为空，只能说明当前筛选无匹配。`compare` 的 `missing_companies`、`no_matching_jobs` 与 `ambiguous_companies` 分别解释，不能仅凭 `not_found` 判断未收录。
-
-列表里的 `returned` 是返回条数，`total` 是本次筛选总记录数；`truncated=true` 表示只返回了样本，不能把样本数当总数。
-
-## 严格比较同一城市、届次和招聘类型
-
-```bash
-jobradar compare 腾讯 京东 --category 算法 --city 深圳 --type campus --grad-year 2027 --per-company 3
-```
-
-所有条件同时生效；严格结果为空时不能拿放宽条件的记录冒充符合要求。

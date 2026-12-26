@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -103,15 +104,17 @@ def test_clean_checkout_reproduces_attribution_and_ignores_work_files(tmp_path):
     for directory in ("src", "sources", "targets", "scripts"):
         shutil.copytree(ROOT / directory, checkout / directory, ignore=shutil.ignore_patterns("__pycache__"))
 
-    def report():
+    def report(encoding):
         result = subprocess.run(
             [sys.executable, str(checkout / "scripts/coverage_report.py"), "--json"],
-            cwd=checkout, capture_output=True, text=True, encoding="utf-8", check=True,
+            cwd=checkout, capture_output=True, env={**os.environ, "PYTHONIOENCODING": encoding},
         )
-        return json.loads(result.stdout)
+        assert result.returncode == 0, result.stderr.decode("utf-8", "replace")
+        return json.loads(result.stdout.decode("utf-8"))
 
-    clean_report = report()
+    clean_report = report("cp1252")
     assert clean_report["uncovered_reasons"] == expected
+    assert set(clean_report["industry_by_sector"]) == set(cov.load_industries())
     assert clean_report["covered"] == sum(bool(v) and k not in (targets.get("blocked") or {})
                                           for k, v in matched.items())
     assert sum(expected.values()) + clean_report["covered"] + clean_report["blocked"] == len(matched)
@@ -121,4 +124,4 @@ def test_clean_checkout_reproduces_attribution_and_ignores_work_files(tmp_path):
     (checkout / "work/careers_confirmed.jsonl").write_text(json.dumps({
         "company": target, "best": {"url": "https://changed.zhiye.com/"},
     }, ensure_ascii=False), encoding="utf-8")
-    assert report() == clean_report
+    assert report("gbk") == clean_report

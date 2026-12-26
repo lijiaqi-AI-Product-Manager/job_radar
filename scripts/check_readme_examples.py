@@ -61,21 +61,24 @@ def _query(arguments, jobs, texts, calendar, *, meta=None):
         q.calendar_entries(calendar, meta=meta, **_kwargs(q.calendar_entries, arguments, {"type":"project_type"}))
         return meta["total"]
     if command == "show":
-        return int(q.get_job(jobs, texts, arguments.job_id) is not None)
+        return len(q.lookup_job(jobs, texts, job_id=arguments.job_id, also=arguments.also, url=arguments.url,
+                                focus=arguments.focus, previous_as_of=arguments.previous_as_of))
     if command == "compare":
         result = q.compare_roles(jobs, texts, **_kwargs(q.compare_roles, arguments,
                                    {"type":"recruit_type", "exclude_category":"exclude_categories"}))
         return sum(map(len, result.values())) if all(result.values()) else 0
     if command == "diff":
-        since = q.lookback_since(arguments.days)
-        if arguments.by:
-            return len(q.new_jobs_by_category(jobs, since=since, company=arguments.company,
-                                              contains=arguments.contains, limit=arguments.limit, meta=meta))
-        return len(q.recent_changes(jobs, since=since, company=arguments.company, contains=arguments.contains,
-                                    limit=arguments.limit, types=arguments.types.split(",") if arguments.types else None,
-                                    meta=meta))
+        events, info = q.change_report(
+            jobs, days=arguments.days, period=arguments.period.replace("-", "_") if arguments.period else None,
+            start_date=arguments.start_date, end_date=arguments.end_date, company=arguments.company,
+            contains=arguments.contains, recruit_type=arguments.type, limit=arguments.limit, by=arguments.by,
+            types=arguments.types.split(",") if arguments.types is not None else None)
+        meta.update(info)
+        return len(events)
     if command == "trends":
-        return len(q.company_trend(jobs, arguments.company, until=q.now_ts(), step_days=arguments.step_days))
+        return len(q.company_trend(jobs, arguments.company, until=q.now_ts(), step_days=arguments.step_days,
+                                   recruit_type=arguments.type, start_date=arguments.start_date,
+                                   end_date=arguments.end_date))
     if command == "stats":
         return q.data_summary(jobs, texts)["open_jobs"]
     if command in {"sources", "doctor"}:

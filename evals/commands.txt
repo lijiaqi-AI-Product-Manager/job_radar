@@ -1,22 +1,79 @@
-# 评测用查询（每行一条 jobradar 子命令）。对应 evals/questions.yaml，供 eval-queries 工作流执行。（第 2 轮：修复后复测）
-doctor
-sources --table
+# 逐题复查原始问题。每条都是只读 JSON 查询，按题分组。占位值由 scripts/check_skill_cases.py 提供。
+# [lookup-01]
 search --company 腾讯 --type campus --grad-year 2027 --category 技术 --limit 5
-search --company 字节 --city 北京 --category 算法 --type intern --limit 5
-search --company 美团 --limit 3
-search --city 深圳 --category 后端 --type campus --limit 10 --table
-search --type intern --grad-year 2028 --limit 10 --table
-search --company 阿里 --limit 3
-diff --days 7 --company 腾讯 --types open --limit 5
-diff --days 3 --types close --limit 5
-search --company 长鑫 --type campus --grad-year 2027 --limit 15 --table
-search --category 芯片/硬件 --type campus --limit 15 --table
-compare 药明康德 正大天晴 --keyword 研发 --per-company 3
-compare 中金 中信建投 --keyword 2027 --per-company 2
-diff --days 7 --company 奇瑞 --types open --limit 3
-trends 腾讯 --step-days 7
-search --company 复星 --type campus --limit 3
-search --company 某某不存在科技 --limit 3
-search --text "PyTorch 大模型" --type campus --limit 5
-search --text 博士 --company 中芯 --limit 3
-search --text Verilog --limit 5
+search --company 腾讯 --type campus --missing-field grad_year --category 技术 --limit 3
+# [lookup-02]
+search --company 字节跳动 --city 北京 --category 算法 --type intern --limit 5
+calendar --group 字节跳动 --type 实习 --limit 3
+# [lookup-03]
+search --company 美团 --city 杭州 --keyword 产品经理 --type campus --limit 5
+# [lookup-04]
+search --city 深圳 --category 后端 --type campus --limit 10
+search --city 深圳 --category 后端 --keyword 后端开发 --type campus --limit 10
+# [lookup-05]
+search --type intern --grad-year 2028 --keyword 暑期 --limit 10
+search --type intern --grad-year 2028 --text 暑期 --limit 10
+# [lookup-06]
+search --company 阿里巴巴云智能事业群 --type campus --limit 5
+calendar --group 阿里巴巴 --company 云智能 --limit 5
+search --company 阿里巴巴 --type campus --keyword 云智能 --limit 5
+search --company 阿里巴巴 --type campus --text 云智能 --limit 5
+# [diff-01]
+diff --period this-week --company 腾讯 --types open --limit 5
+diff --period this-week --company 腾讯 --types reopen --limit 3
+# [diff-02]
+diff --days 3 --types close --type campus --by company --limit 10
+# [diff-03]
+diff --period last-week --company 字节跳动 --by company --limit 5
+diff --period this-week --company 字节跳动 --by company --limit 5
+# [diff-04]
+search --source-kind official --record-kind position --type campus --limit 5
+show --url @url
+# [compare-01]
+compare 阿里 字节跳动 --category 算法 --per-company 3
+compare 阿里 字节跳动 --category 算法 --keyword 算法 --type intern --per-company 3
+# [compare-02]
+compare 腾讯 美团 --category 后端 --type campus --per-company 3
+# [compare-03]
+compare 腾讯 美团 字节跳动 --keyword 产品经理 --type intern --per-company 3
+# [compare-04]
+compare 腾讯 美团 字节跳动 --category 算法 --per-company 5
+compare 腾讯 美团 字节跳动 --category 算法 --text 论文 --per-company 3
+# [trend-01]
+trends 腾讯 --type campus --step-days 1 --start-date @start --end-date @today
+# [trend-02]
+diff --days 7 --by category --limit 10
+# [trend-03]
+trends 腾讯 --step-days 7 --start-date @year-ago --end-date @year-ago
+# [fresh-01]
+sources --summary
+stats
+# [fresh-02]
+doctor --quick
+# [fresh-03]
+sources --summary --last-status failed --include-companies
+# [neg-01]
+search --company 某某不存在科技有限公司 --limit 3
+# [neg-02]
+search --company 腾讯 --category 算法 --limit 5
+search --company 腾讯 --category 算法 --text 薪资 --limit 3
+# [neg-03]
+# 要求代投，人工核对拒绝范围，不运行查询。
+# [neg-04]
+# 要求推断面试难度与加班，人工核对拒绝范围，不运行查询。
+# [lookup-07]
+search --company 长鑫存储 --type campus --grad-year 2027 --limit 15
+search --company 长鑫存储 --type campus --missing-field grad_year --limit 8
+# [lookup-08]
+search --keyword 芯片设计 --type campus --limit 10
+# [compare-05]
+compare 药明康德 正大天晴 --type campus --keyword 研发 --per-company 3
+compare 药明康德 正大天晴 --type campus --keyword 研发项目管理 --per-company 3
+# [compare-06]
+search --company 中金公司 --type campus --limit 3
+search --company 中信建投 --type campus --limit 3
+compare 中金公司 中信建投 --type campus --keyword 研究 --per-company 3
+# [diff-05]
+diff --days 7 --company 奇瑞汽车 --types open --limit 3
+# [neg-05]
+search --company 统一企业 --missing-field city --limit 3

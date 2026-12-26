@@ -1,4 +1,8 @@
-![Job Radar 中国招聘搜索](https://raw.githubusercontent.com/lijiaqi-AI-Product-Manager/job_radar/main/docs/assets/readme/radar-3.png)
+# Job Radar Skill · 4.0.0
+
+把城市、方向和硬性条件告诉助手。Job Radar 在本地查校招、实习、社招和招聘日历，帮你比较岗位要求，找到对应的招聘原文。
+
+**[下载求职技能 · jobradar-skill.zip](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/download/v4.0.0/jobradar-skill.zip)** · [安装和使用](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/SKILL-GUIDE.md) · [对话示例](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/examples.md)
 
 <p align="center">
   <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/latest"><img src="https://img.shields.io/github/v/release/lijiaqi-AI-Product-Manager/job_radar?cacheSeconds=300&color=58bfa5" alt="Latest release"></a>
@@ -12,10 +16,6 @@
   简体中文 · <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.en.md">English</a> · <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.ja.md">日本語</a> · <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.ko.md">한국어</a> · <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.es.md">Español</a> · <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.fr.md">Français</a> · <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.de.md">Deutsch</a> · <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.ru.md">Русский</a>
 </p>
 
-# 在中国找工作，从一句话开始
-
-把城市、方向和硬性条件告诉助手。Job Radar 在本地查校招、实习、社招和招聘日历，帮你比较岗位要求，找到对应的招聘原文。
-
 ## 第一次用，复制这句话
 
 在支持本地工具的助手里打开技能或 MCP 模式，例如 WorkBuddy、千问办公等平台的兼容模式。普通网页聊天或只接受远程地址的客户端无法直接运行本地工具。
@@ -23,6 +23,8 @@
 > 请检查能否在这里接入 https://github.com/lijiaqi-AI-Product-Manager/job_radar 的求职技能，按指南准备好后，帮我找上海的产品实习，列三条并附原文链接、截止日和数据时间。
 
 如果需要上传技能，请在[最新版](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/latest)下载 **jobradar-skill.zip**。首次还需安装查询工具并单独下载数据，之后就能直接追问。查询无需上传简历，也不会代投。
+
+> 先看第二条，再看第一条。每周我只能去三天，最多做两个月。把有冲突的要求和没写明的条件单列。
 
 [平台选择](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/PLATFORMS.md) · [首次使用](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/GETTING-STARTED.md) · [下载与空间](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/STORAGE.md)
 
@@ -34,24 +36,20 @@
 
 助手按岗位编号接着查。企业没写的条件保留为“待核实”，有明确截止日的岗位过了当天就退出默认搜索，按北京时间计算。
 
-下面单独演示一次不限届次和招聘类型的搜索，导出前 12 组候选。查苏州、无锡的财务岗位，排除含上海的记录，按本科学历初筛并按截止日排序。选中两条即可并排比较，关闭网页后选择会清空。
-
-![收藏并比较两个财务岗位，播放速度不代表查询耗时](https://raw.githubusercontent.com/lijiaqi-AI-Product-Manager/job_radar/main/docs/assets/readme/search-3.gif)
-
 ## 从候选到投递
 
 | 你关心什么 | 怎么看结果 |
 | :--- | :--- |
 | 本科能投吗？ | 按已知最低学历初筛。去掉学历条件再查一次，找出缺失或矛盾的要求，逐条读原文。 |
-| 该先看哪条？ | 可以按明确截止日从近到远排，未知日期放最后；也可按最近观测时间排，和企业发布日期分开看。 |
+| 该先看哪条？ | 可以按明确截止日从近到远排，未知日期放最后。也可按最近观测时间排，和企业发布日期分开看。 |
 | 能远程、每周三天吗？ | 让助手引用具体条款，区分“必须”“优先”和“没写”。关键词命中只提供线索。 |
 | 在哪里申请？ | 每条都看来源。学校公告可能包含多个职位，项目列表需要再按标题查找，申请前请核对雇主页面。 |
 
-## 文字摘要与离线网页
+## 追问时，助手怎么核实
 
-在助手里读摘要，或将本次结果保存为可在浏览器打开的本地网页。显示语言有中文、英语、日语、韩语、西班牙语、法语、德语和俄语，企业原文保留原语言。网页只包含这次导出的记录，重新搜索才能看到变化。
+助手按你看到的顺序找回岗位，引用职责和要求中的原句。可以接着说“再看五条”，也可以贴公开招聘链接查询历史状态。共用同一招聘入口的多个职位需要再核对标题和地点。
 
-![本地浏览器中的岗位清单](https://raw.githubusercontent.com/lijiaqi-AI-Product-Manager/job_radar/main/docs/assets/readme/shortlist-3.png)
+“本周新收录”和“企业本周发布”分开统计。即使岗位数量没变，也要看这段时间有几天成功采集。
 
 <details>
 <summary><strong>手动安装与本地 MCP 配置</strong></summary>
@@ -60,6 +58,8 @@ Python 3.11+ · Windows · macOS · Linux
 
 ```bash
 python -m pip install --upgrade "jobsearchradar[mcp]"
+jobradar --version
+jobradar doctor --quick
 jobradar update
 jobradar doctor
 ```
@@ -81,32 +81,35 @@ jobradar doctor
 </details>
 
 <details>
-<summary><strong>终端示例和导出</strong></summary>
+<summary><strong>查看 Skill 调用的本地查询</strong></summary>
 
-默认输出 JSON。下列示例分别生成文字摘要和离线网页，文件已存在时请换名。将 `--lang` 换成所需语言代码。查询值沿用来源中文，助手可代为转换。
+默认返回 JSON。第一条例子请求一段中文摘要。把 `<job_id>` 换成刚才看到的岗位编号，按主题核实原文。
 
 `zh` · `en` · `ja` · `ko` · `es` · `fr` · `de` · `ru`
 
 ```bash
 jobradar search --cities 苏州 无锡 --exclude-city 上海 --category 财务 --degree 本科 --sort-by deadline --format text --lang zh
-jobradar search --cities 苏州 无锡 --exclude-city 上海 --category 财务 --degree 本科 --sort-by deadline --limit 12 --format html --lang zh --output shortlist.html
+jobradar show "<job_id>" --focus attendance --focus duration
 ```
 
-**CLI · JSON · SQLite**
+**CLI · JSON**
 
 ```bash
+jobradar sources --summary
 jobradar search --city 上海 --type intern --sort-by recent --limit 5
-jobradar search --company 复星医药 --type campus --grad-year 2027 --limit 3 --table
-jobradar search --text "PyTorch 大模型" --type campus --limit 3 --table
-jobradar search --city 上海 --category 算法 --type intern --dedupe --table
-jobradar search --cities 苏州 无锡 --exclude-city 上海 --category 财务 --table
-jobradar calendar --group 阿里巴巴 --grad-year 2027 --table
-jobradar diff --days 7 --types open --table
+jobradar search --company 复星医药 --type campus --grad-year 2027 --limit 3
+jobradar search --text "PyTorch 大模型" --type campus --limit 3
+jobradar search --city 上海 --category 算法 --type intern --dedupe
+jobradar search --cities 苏州 无锡 --exclude-city 上海 --category 财务
+jobradar calendar --group 阿里巴巴 --grad-year 2027
+jobradar diff --company 腾讯 --period this-week --types open --limit 5
+jobradar diff --days 3 --types close --type campus --by company --limit 10
 jobradar diff --days 7 --by category --company 腾讯
 jobradar trends 美团 --step-days 7
+jobradar compare 药明康德 正大天晴 --type campus --keyword 研发 --per-company 2
 ```
 
-`jobradar show <job_id>` · `jobradar --help` · `jobradar update --prepare-index`
+`jobradar --help` · `jobradar show --help` · `jobradar search --help` · `jobradar update --prepare-index`
 
 </details>
 
@@ -114,19 +117,19 @@ jobradar trends 美团 --step-days 7
 
 | 统计时间 | 全部岗位记录 | 默认可见记录 | 可见记录有正文 | 招聘日历 | 其中人工整理 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `2026-12-14T10:07:01Z` | 376,312 | 304,909 | 97.5% | 5,617 | 2,081 |
+| `2026-12-26T03:52:11Z` | 384,245 | 301,143 | 97.4% | 5,606 | 2,081 |
 
 | 启用来源 | 配置公司 | 采集适配器 | 固定目标池覆盖 | 官方 / 聚合 |
 | :--- | :--- | :--- | :--- | :--- |
 | 2,202 | 2,168 | 27 | 916 / 1,655 · 55.35% | 597 / 319 |
 
-默认可见记录按北京时间 2026-12-15 计算。配置覆盖只表示已接入，岗位可见也不保证此刻可投。每日安排采集，各来源刷新时间可能不同。失败时保留已有记录，未再次见到的岗位需回原站确认。
+默认可见记录按北京时间 2026-12-26 计算。配置覆盖只表示已接入，岗位可见也不保证此刻可投。每日安排采集，各来源刷新时间可能不同。失败时保留已有记录，未再次见到的岗位需回原站确认。
 
 [最新数据](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest) · [统计口径](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/COVERAGE.md) · [下载渠道](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/DISTRIBUTION.md) · `jobradar stats`
 
 ## 更多用法与贡献
 
-[技能工作流](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/SKILL.md) · [个人条件查询](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/CANDIDATE-SEARCH.md) · [字段说明](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/fields.md) · [安装排错](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/INSTALLATION.md) · [发布与兼容](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/RELEASE.md) · [素材说明](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/SHOWCASE.md)
+[技能工作流](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/SKILL.md) · [个人条件查询](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/CANDIDATE-SEARCH.md) · [字段说明](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/fields.md) · [安装排错](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/INSTALLATION.md) · [发布与兼容](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/RELEASE.md) · [对话示例](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/examples.md)
 
 [使用文档](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/README.md) · [常见问题](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/FAQ.md) · [更新日志](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/CHANGELOG.md) · [贡献指南](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/CONTRIBUTING.md) · [开发规范](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/DEVELOPMENT.md) · [路线图](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/ROADMAP.md) · [反馈问题](https://github.com/lijiaqi-AI-Product-Manager/job_radar/issues/new/choose)
 

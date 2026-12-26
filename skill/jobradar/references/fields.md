@@ -1,6 +1,6 @@
 # 字段说明
 
-以下是成功查询的 JSON 字段节选。工具报错时先处理错误，不能据空列表推断岗位不存在。文字和 HTML 是供人阅读的展示格式。
+以下是成功查询的 JSON 字段节选。工具报错时先处理错误，不能据空列表推断岗位不存在。判断资格时保留原始字段和对应原句。
 
 ```json
 {"data_as_of": "2026-10-20T03:00:00Z", "stale": false, "results": []}
@@ -8,7 +8,7 @@
 
 - `data_as_of`：最近一次成功抓取的时间（UTC）。回答时换算成北京时间更友好（+8 小时）。
 - `stale`：全局数据超过48小时未更新，或本次返回岗位包含超过48小时未确认的来源或岗位观测；来源新鲜不能覆盖岗位自身的陈旧。
-- `snapshot_stale`：只判断全局快照是否超过48小时；为`false`而`stale`为`true`时，应核实陈旧岗位的原始链接，不把重复下载同一快照作为恢复证据。
+- `snapshot_stale`：判断快照时间是否缺失、超前或超过48小时；为`false`而`stale`为`true`时，应核实陈旧岗位的原始链接，不把重复下载同一快照作为恢复证据。
 - 岗位的 `source_last_ok` / `source_age_hours` / `source_stale`：对应来源最近成功时间、距今小时数及是否过期；`availability` 区分已下架、已到期、旧来源尚未确认及最近观测，不能作为实时可投保证。
 - `last_seen` / `job_age_hours` / `job_stale`：岗位自身最近观测、距今小时数及是否超过48小时。`not_seen_in_latest_success=true`表示最近成功采集中没有再次见到该岗位；`availability=unconfirmed_not_seen`仍保留历史记录，不能直接推定关闭或保证可投。`availability_counts`只汇总返回页；对比时为各家公司返回列表合计，不等于全库分布。
 - `text_observed_at`：详情、对比及全文检索所附正文的实际观测时间；为空时不能从 `last_seen` 补成新读正文。指定 `sort_by=recent` 时按 `last_seen` 倒序，`sort_by=deadline` 时明确截止日从近到远、未知在后。
@@ -82,6 +82,7 @@
 | `degree_match` | 使用学历筛选时，`structured` 是结构化最低学历符合，`conflict` 提醒正文有矛盾；均需核对其他资格 |
 | `degree_filter` | 搜索结果外层的学历筛选说明，`returned_conflicts` 仅统计本页冲突项 |
 | `department` | 部门/事业群 |
+| `publish_at` / `source_date_kind` | 来源日期和适配器口径，区分发布、更新、混用、公告、未核实与缺失。不能据此断言企业首次发布 |
 | `first_seen` | 数据中第一次观测的时间，不代表企业首次发布时间 |
 | `last_seen` | 来源列表最近一次看到记录的时间；是否可投还需结合截止日与下架状态 |
 | `text_observed_at` | `show` 的正文观测批次时间；复用原文时保留旧值，不等于列表刷新时间 |

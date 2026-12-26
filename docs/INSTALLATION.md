@@ -15,7 +15,7 @@ jobradar search --help
 jobradar calendar --help
 ```
 
-使用八语清单、学历筛选和观测排序需 **3.0.0 或更高版本**。搜索帮助应包含 `--degree`、`--sort-by`、`--lang`、`--format`、`--output`、`--deadline-before`，日历帮助应包含 `--city` 和 `--include-expired`。如果客户端仍显示旧参数，请核对实际可执行文件路径，重启对应连接，不要删除用户的查询条件。
+本版 Skill 的完整查询参数需要 **4.0.0 或更高版本**。确认 `search --source-kind`、`show --focus`、`diff --period` 和 `sources --last-status` 可用。旧的数据库目录可继续使用。若客户端参数未同步，请核对实际执行路径并重新连接，不要删除用户的硬条件。
 
 ## 首次下载与验证
 
@@ -25,18 +25,18 @@ jobradar doctor
 jobradar search --city 上海 --type intern --sort-by recent --format text --lang zh --limit 3
 ```
 
-首次更新要联网。2026 年 12 月 15 日核验的样本需要下载约 163 MB，三库文件共约 670 MB。请为切换和校验预留约 2 GiB 空间，实际占用以 [存储说明](STORAGE.md) 和本机检查结果为准。
+首次更新要联网。2026 年 12 月 26 日核验的样本需要下载约 170 MB，三库文件共约 707 MB。请为切换和校验预留约 2 GiB 空间，实际占用以 [存储说明](STORAGE.md) 和本机检查结果为准。
 
 默认数据目录为 `~/.cache/jobradar`。自定义时，终端和 MCP 服务需使用同一个 `JOBRADAR_HOME`。更新会先校验三库再切换活动快照。通过 `doctor` 的 `data_dir` 核对实际位置，并查看数据时间与来源状态。快照新鲜不保证每条岗位仍可投。
 
-[首次准备](../skill/jobradar/references/setup.md) 提供本地 stdio 配置。重新连接后调用 `data_status` 和 `search_jobs`，核对返回的来源、数据时间和实际结果。空结果应有对应查询说明。若要导出网页，使用有文件写入权限的本地终端，见[个人条件查询](CANDIDATE-SEARCH.md)。
+[首次准备](../skill/jobradar/references/setup.md) 提供本地 stdio 配置。重新连接后调用 `data_status` 和 `search_jobs`，核对返回的来源、数据时间和实际结果。空结果应有对应查询说明。连续追问与补查方法见[个人条件查询](CANDIDATE-SEARCH.md)。
 
 ## 固定源码备用安装
 
-需要复现 3.0.0 时，先确认 [v3.0.0 标签](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/v3.0.0) 已发布。以下命令无需 Git，会重新安装目标包和相关依赖，建议使用独立环境。
+需要复现 4.0.0 时，先确认 [v4.0.0 标签](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/v4.0.0) 已发布。以下命令无需 Git，会重新安装目标包和相关依赖，建议使用独立环境。
 
 ```bash
-python -m pip install --upgrade --force-reinstall "jobsearchradar[mcp] @ https://github.com/lijiaqi-AI-Product-Manager/job_radar/archive/v3.0.0.zip"
+python -m pip install --upgrade --force-reinstall "jobsearchradar[mcp] @ https://github.com/lijiaqi-AI-Product-Manager/job_radar/archive/v4.0.0.zip"
 ```
 
 [PyPI 官方元数据](https://pypi.org/pypi/jobsearchradar/json)给出索引当前版本。[安装目标](install-target.json)区分本次发行目标、基础兼容版本与最近一次正式索引复测。`verified_on` 对应 `pypi_version_checked` 的实际验证日期。

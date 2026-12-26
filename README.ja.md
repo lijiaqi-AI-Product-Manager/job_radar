@@ -1,4 +1,8 @@
-![Job Radar で中国の求人を検索](https://raw.githubusercontent.com/lijiaqi-AI-Product-Manager/job_radar/main/docs/assets/readme/radar-3.png)
+# Job Radar Skill · 4.0.0
+
+希望の勤務地や職種、譲れない条件を伝えるだけ。Job Radar は中国の新卒採用、インターン、中途採用、応募日程を手元のデータから検索し、募集要項の原文に案内します。
+
+**[スキルをダウンロード · jobradar-skill.zip](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/download/v4.0.0/jobradar-skill.zip)** · [導入ガイド](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/SKILL-GUIDE.md) · [会話例](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/examples.md)
 
 <p align="center">
   <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/latest"><img src="https://img.shields.io/github/v/release/lijiaqi-AI-Product-Manager/job_radar?cacheSeconds=300&color=58bfa5" alt="Latest release"></a>
@@ -12,10 +16,6 @@
   <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.md">简体中文</a> · <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.en.md">English</a> · 日本語 · <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.ko.md">한국어</a> · <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.es.md">Español</a> · <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.fr.md">Français</a> · <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.de.md">Deutsch</a> · <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/README.ru.md">Русский</a>
 </p>
 
-# 中国の求人を、いつものアシスタントに聞いてみよう
-
-希望の勤務地や職種、譲れない条件を伝えるだけ。Job Radar は中国の新卒採用、インターン、中途採用、応募日程を手元のデータから検索し、募集要項の原文に案内します。
-
 ## 初回の設定
 
 スキルまたは MCP 経由でローカルツールを実行できるアシスタントを使います。通常のウェブチャットやリモート URL 専用の接続では、手元のツールを直接実行できません。
@@ -23,6 +23,8 @@
 > https://github.com/lijiaqi-AI-Product-Manager/job_radar の求人検索スキルをここで使えるか確認し、手順に沿って設定したら、上海のプロダクト企画のインターンを3件、原文リンク、応募締切、データの確認日時と一緒に教えてください。
 
 ファイルが必要なら[最新版](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/latest)から **jobradar-skill.zip** を入手してください。初回は検索ツールの導入とデータの取得も必要です。履歴書の送信は不要で、自動応募も行いません。
+
+> 2件目と1件目をこの順で比較して。週3日、最長2か月しか働けません。条件が合わない点と記載がない点を分けてください。
 
 [対応環境](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/PLATFORMS.md) · [導入ガイド](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/GETTING-STARTED.md) · [ダウンロードと容量](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/STORAGE.md)
 
@@ -34,10 +36,6 @@
 
 前の回答の求人IDを使って確認できます。記載のない条件は未確認として扱います。締切日が明記された求人は、北京時間でその日の終了後、通常の検索結果から外れます。
 
-以下は卒業年と採用区分を絞らず、先頭12グループを書き出した別の例です。デモでは蘇州・無錫の経理職から上海を含む求人を除外し、学部卒の条件で絞って締切順に表示します。2件を保存すると横に並べて比較できます。ページを閉じると選択は解除されます。
-
-![経理職の求人を2件選んで比較するデモ。再生時間は実際の処理時間とは異なります](https://raw.githubusercontent.com/lijiaqi-AI-Product-Manager/job_radar/main/docs/assets/readme/search-3.gif)
-
 ## 候補を比較する
 
 | 気になる点 | 確認のしかた |
@@ -47,11 +45,11 @@
 | 週3日、在宅で働ける？ | 該当する原文を引用してもらい、必須条件、歓迎条件、記載なしを区別します。 |
 | どこから応募する？ | 大学の告知には複数の職種が含まれることがあります。一覧ページでは職種名を探し、企業の募集要項を確認します。 |
 
-## テキストとオフラインページ
+## 続けて質問するには
 
-要約を読んだり、候補を手元のブラウザで開いたりできます。表示は8言語に対応し、求人の原文はそのまま残ります。保存後の変更は再検索して確認してください。
+表示された順番で求人を特定し、業務内容と応募条件の原文を引用します。「あと5件見せて」と頼んだり、公開求人のリンクから履歴を調べたりできます。複数の求人が同じリンクを使う場合は職種と勤務地を確認してください。
 
-![ブラウザで開いた求人一覧](https://raw.githubusercontent.com/lijiaqi-AI-Product-Manager/job_radar/main/docs/assets/readme/shortlist-3.png)
+今週初めて収録された求人と、企業が今週公開した求人を区別します。件数が横ばいでも、実際に何日データを取得できたかを確認します。
 
 <details>
 <summary><strong>手動インストールとローカル MCP</strong></summary>
@@ -60,6 +58,8 @@ Python 3.11+ · Windows · macOS · Linux
 
 ```bash
 python -m pip install --upgrade "jobsearchradar[mcp]"
+jobradar --version
+jobradar doctor --quick
 jobradar update
 jobradar doctor
 ```
@@ -81,32 +81,35 @@ jobradar doctor
 </details>
 
 <details>
-<summary><strong>コマンド例と保存</strong></summary>
+<summary><strong>スキルが使うローカル検索</strong></summary>
 
-標準出力形式は JSON です。テキストとウェブページの例を示します。ファイルがすでにある場合は別名を指定します。表示言語は `--lang` で選び、検索語は必要に応じて中国語に訳します。
+標準出力は JSON です。最初の例は日本語の要約を指定します。`<job_id>` に検索結果の ID を入れると、項目ごとの原文を確認できます。
 
 `zh` · `en` · `ja` · `ko` · `es` · `fr` · `de` · `ru`
 
 ```bash
 jobradar search --cities 苏州 无锡 --exclude-city 上海 --category 财务 --degree 本科 --sort-by deadline --format text --lang ja
-jobradar search --cities 苏州 无锡 --exclude-city 上海 --category 财务 --degree 本科 --sort-by deadline --limit 12 --format html --lang ja --output shortlist.html
+jobradar show "<job_id>" --focus attendance --focus duration
 ```
 
-**CLI · JSON · SQLite**
+**CLI · JSON**
 
 ```bash
+jobradar sources --summary
 jobradar search --city 上海 --type intern --sort-by recent --limit 5
-jobradar search --company 复星医药 --type campus --grad-year 2027 --limit 3 --table
-jobradar search --text "PyTorch 大模型" --type campus --limit 3 --table
-jobradar search --city 上海 --category 算法 --type intern --dedupe --table
-jobradar search --cities 苏州 无锡 --exclude-city 上海 --category 财务 --table
-jobradar calendar --group 阿里巴巴 --grad-year 2027 --table
-jobradar diff --days 7 --types open --table
+jobradar search --company 复星医药 --type campus --grad-year 2027 --limit 3
+jobradar search --text "PyTorch 大模型" --type campus --limit 3
+jobradar search --city 上海 --category 算法 --type intern --dedupe
+jobradar search --cities 苏州 无锡 --exclude-city 上海 --category 财务
+jobradar calendar --group 阿里巴巴 --grad-year 2027
+jobradar diff --company 腾讯 --period this-week --types open --limit 5
+jobradar diff --days 3 --types close --type campus --by company --limit 10
 jobradar diff --days 7 --by category --company 腾讯
 jobradar trends 美团 --step-days 7
+jobradar compare 药明康德 正大天晴 --type campus --keyword 研发 --per-company 2
 ```
 
-`jobradar show <job_id>` · `jobradar --help` · `jobradar update --prepare-index`
+`jobradar --help` · `jobradar show --help` · `jobradar search --help` · `jobradar update --prepare-index`
 
 </details>
 
@@ -114,19 +117,19 @@ jobradar trends 美团 --step-days 7
 
 | 集計時点 | 求人記録の総数 | 通常表示の件数 | 本文ありの割合 | 日程の件数 | うち手動登録 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `2026-12-14T10:07:01Z` | 376,312 | 304,909 | 97.5% | 5,617 | 2,081 |
+| `2026-12-26T03:52:11Z` | 384,245 | 301,143 | 97.4% | 5,606 | 2,081 |
 
 | 有効な情報源 | 登録企業 | アダプター | 対象企業リストの網羅率 | 公式 / 集約 |
 | :--- | :--- | :--- | :--- | :--- |
 | 2,202 | 2,168 | 27 | 916 / 1,655 · 55.35% | 597 / 319 |
 
-通常表示の件数は北京時間の 2026-12-15 時点です。登録企業が現在募集中とは限りません。収集は毎日ですが、更新時刻は情報源ごとに異なります。取得に失敗しても履歴は残ります。再確認できなかった求人は掲載元で確認してください。
+通常表示の件数は北京時間の 2026-12-26 時点です。登録企業が現在募集中とは限りません。収集は毎日ですが、更新時刻は情報源ごとに異なります。取得に失敗しても履歴は残ります。再確認できなかった求人は掲載元で確認してください。
 
 [最新データ](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest) · [集計方法](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/COVERAGE.md) · [配布状況](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/DISTRIBUTION.md) · `jobradar stats`
 
 ## ガイドと参加方法
 
-[スキルの使い方](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/SKILL.md) · [条件設定](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/CANDIDATE-SEARCH.md) · [項目一覧](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/fields.md) · [トラブル対応](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/INSTALLATION.md) · [リリース確認](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/RELEASE.md) · [デモの説明](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/SHOWCASE.md)
+[スキルの使い方](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/SKILL.md) · [条件設定](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/CANDIDATE-SEARCH.md) · [項目一覧](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/fields.md) · [トラブル対応](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/INSTALLATION.md) · [リリース確認](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/RELEASE.md) · [会話例](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/examples.md)
 
 [ドキュメント](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/README.md) · [よくある質問](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/FAQ.md) · [変更履歴](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/CHANGELOG.md) · [貢献方法](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/CONTRIBUTING.md) · [開発](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/DEVELOPMENT.md) · [ロードマップ](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/ROADMAP.md) · [問題を報告](https://github.com/lijiaqi-AI-Product-Manager/job_radar/issues/new/choose)
 

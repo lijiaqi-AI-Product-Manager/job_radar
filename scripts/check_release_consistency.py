@@ -2,6 +2,7 @@
 
 import argparse
 import base64
+import hashlib
 import json
 import re
 import subprocess
@@ -134,11 +135,24 @@ def verify_online(root, snapshot, client):
         + snapshot["generation"]
         + ".json"
     )
-    proof = get(url)
+    response = client.get(url)
+    response.raise_for_status()
+    proof = response.json()
+    if "preservation_sha256" in snapshot:
+        if hashlib.sha256(response.content).hexdigest() != snapshot["preservation_sha256"]:
+            raise ValueError("历史核验附件与本次复算结果不一致")
+        if (proof.get("version") != 2 or proof.get("previous_generation") != snapshot["previous"]["generation"]
+                or proof.get("manifest_sha256") != snapshot["manifest_sha256"]
+                or proof.get("previous_manifest_sha256") != snapshot["previous"]["manifest_sha256"]
+                or proof.get("count_as_of") != snapshot["count_as_of"]):
+            raise ValueError("历史核验基线或统计日期不一致")
     counters = proof.get("preservation")
     if proof.get("all_preserved") is not True or not isinstance(counters, dict):
         raise ValueError("缺少岗位与历史完整性核验")
     required = {"lost_or_changed_events", "missing_jd_links", "changed_unrefreshed_job_rows"}
+    if "preservation_sha256" in snapshot:
+        required.update({"added_unrefreshed_jobs", "changed_job_identity", "changed_unrefreshed_text_rows",
+                         "missing_ids", "changed_first_seen"})
     identity = {"missing_ids", "changed_first_seen"}
     combined = "missing_or_changed_first_seen"
     if combined not in counters and not identity.issubset(counters):

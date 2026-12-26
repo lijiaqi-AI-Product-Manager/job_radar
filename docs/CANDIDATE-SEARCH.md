@@ -12,7 +12,7 @@
 
 ## 学历和资格
 
-`degree` 填求职者学历，可选大专、本科、硕士、博士。初筛只保留已知最低学历不高于所选学历的岗位。最低学历为空时会漏掉，字段比正文写得更高时也可能漏掉。请保留其他条件，去掉 `degree` 再查一次，核对岗位原文并把补查的结果单列。
+`degree` 填求职者学历，可选大专、本科、硕士、博士。初筛只保留已知最低学历不高于所选学历的岗位。最低学历为空时会漏掉，字段比正文写得更高时也可能漏掉。请保留其他条件，去掉 `degree` 并加 `missing_field=degree` 补查未归类项，核对岗位原文并把补查的结果单列。
 
 - `degree_match=structured` 表示最低学历字段符合。是否满足专业、经验、在校身份等条件仍需核实。
 - `degree_match=conflict` 表示学历证据存在冲突。请展开详情，对照原文和正文观测时间。
@@ -29,16 +29,17 @@
 
 排序只改变次序。需要限定日期时请同时指定筛选条件。即使最近见过，投递前也要打开原始招聘页确认。
 
-## 文字、网页和原始数据
+## 先核对来源，再回看原文
 
-`search_jobs` 使用 `lang` 可附加文字摘要。下列终端示例分别显示中文摘要和保存英文界面的网页清单。用新文件名导出，避免覆盖已有清单。
+只想看官方近 48 小时仍列出的具体岗位时，组合 `source_kind=official`、`record_kind=position` 和 `observed_only=true`。单独要求启用配置可用 `source_state=enabled`。最近观测不保证仍能申请。
+
+同一条件下继续用 `next_page`，按上次的 ID 追问详情。下例中的 ID 必须替换为实际展示的职位编号，保持用户指定的次序。
 
 ```bash
-jobradar search --cities 苏州 无锡 --exclude-city 上海 --category 财务 --degree 本科 --sort-by deadline --format text --lang zh
-jobradar search --city 上海 --type intern --sort-by recent --format html --lang en --output shortlist.html
+jobradar show "<第二条ID>" --also "<第一条ID>" --focus attendance --focus duration
 ```
 
-显示语言可选 `zh`、`en`、`ja`、`ko`、`es`、`fr`、`de` 和 `ru`。职位原文保持原语言。查询默认返回 JSON，网页只包含导出的那一页候选，不会自动同步。若要逐项核实资格，请查询单岗详情。
+核实原句中的“至少”“优先”和否定词，证据不足时继续读取完整描述。追问中修改城市或方向后，保留其他条件并从第一页重新查询。更多示例见[对话与工具](../skill/jobradar/references/examples.md)。
 
 ## 城市与排除条件
 

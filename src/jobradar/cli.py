@@ -68,10 +68,16 @@ def _emit(args, payload: dict):
         count = f"返回 {len(rows)}/{payload['total']} 条" if "total" in payload else f"{len(rows)} 条"
         print(f"# data_as_of: {payload.get('data_as_of')}  ({count})")
         if payload.get("stale"):
-            if payload.get("snapshot_stale", True):
+            if payload.get("snapshot_clock_skew") or any(r.get("availability") == "unconfirmed_clock" for r in rows):
+                print("# 观测时间晚于当前时间，请先核对系统时间与快照时间。")
+            elif payload.get("snapshot_stale", True):
                 print("# 数据陈旧：部分来源超过 48 小时未核实，岗位是否仍在招需查看来源。可先运行 jobradar update。")
             else:
                 print("# 当前快照较新，部分岗位或来源观测陈旧；请核实原始链接，重复下载不能保证恢复。")
+        if any(r.get("source_state") == "unknown" for r in rows):
+            print("# 部分记录在本版本的来源目录中没有启用信息，请核对原始链接。")
+        if any(r.get("source_last_status") in {"failed", "rejected"} for r in rows):
+            print("# 部分来源最近一次采集失败或被拒收，保留此前观测，请核对原始链接。")
         if any(r.get("source_enabled") is False for r in rows):
             print("# 部分记录的来源已停用：这些记录属于历史观测，当前可投状态需另行核实；停用不等于岗位已关闭。")
         if any(r.get("not_seen_in_latest_success") for r in rows):
@@ -646,8 +652,11 @@ def cmd_search(args):
         rows = q.search_jobs(conn, company=args.company, category=args.category, city=args.city,
                              recruit_type=args.type, grad_year=args.grad_year, keyword=args.keyword,
                              text=args.text, text_conn=text, include_closed=args.include_closed,
+                             source_date_after=args.source_date_after, source_date_before=args.source_date_before,
+                             source_date_kind=args.source_date_kind, missing_field=args.missing_field,
                              observed_only=args.observed_only, degree=args.degree, sort_by=args.sort_by,
-                             limit=args.limit, contains=args.contains, meta=meta,
+                             source_kind=args.source_kind, record_kind=args.record_kind, source_state=args.source_state,
+                             limit=args.limit, after=args.after, contains=args.contains, meta=meta,
                              dedupe=args.dedupe, exclude_store=args.exclude_store,
                              include_frontline=args.include_frontline, exclude_categories=args.exclude_category,
                              deadline_before=getattr(args, "deadline_before", None),
@@ -678,26 +687,21 @@ def cmd_search(args):
 
 def cmd_show(args):
     with _open("jobs") as conn, _open("text", required=False) as text:
-        job = q.get_job(conn, text, args.job_id)
-        _emit(args, envelope(conn, [job] if job else [], found=job is not None))
+        meta = {}
+        rows = q.lookup_job(conn, text, job_id=args.job_id, also=args.also, url=args.url,
+                            previous_as_of=args.previous_as_of, focus=args.focus, meta=meta)
+        _emit(args, envelope(conn, rows, **meta))
 
 
 def cmd_diff(args):
     with _open("jobs") as conn:
-        since = q.lookback_since(args.days, now=now_ts())
-        meta = {}
-        if args.by:
-            rows = q.new_jobs_by_category(conn, since=since, limit=args.limit, company=args.company,
-                                          contains=args.contains, meta=meta)
-            _company_note(args.company, meta.get("company_match"))
-            _emit(args, envelope(conn, rows, since=since, by=args.by, **meta))
-            return
-        rows = q.recent_changes(conn, since=since, company=args.company,
-                                types=args.types.split(",") if args.types else None, limit=args.limit,
-                                contains=args.contains, meta=meta)
+        rows, meta = q.change_report(
+            conn, days=args.days, period=args.period.replace("-", "_") if args.period else None,
+            start_date=args.start_date, end_date=args.end_date, company=args.company, by=args.by,
+            recruit_type=args.type, types=args.types.split(",") if args.types is not None else None,
+            limit=args.limit, contains=args.contains, now=now_ts())
         _company_note(args.company, meta.get("company_match"))
-        _emit(args, envelope(conn, rows, since=since, **meta))
-
+        _emit(args, envelope(conn, rows, **meta))
 
 
 def cmd_compare(args):
@@ -710,7 +714,14 @@ def cmd_compare(args):
         out = q.compare_roles(conn, text_conn, args.companies, args.category, keyword=args.keyword,
                               text=args.text, per_company=args.per_company, meta=meta,
                               city=args.city, recruit_type=args.type, grad_year=args.grad_year,
-                              include_frontline=args.include_frontline, exclude_categories=args.exclude_category)
+                              include_frontline=args.include_frontline, exclude_categories=args.exclude_category,
+                              source_kind=args.source_kind, source_state=args.source_state, record_kind=args.record_kind,
+                              source_date_after=args.source_date_after, source_date_before=args.source_date_before,
+                              source_date_kind=args.source_date_kind, missing_field=args.missing_field,
+                              observed_only=args.observed_only, dedupe=args.dedupe, degree=args.degree, sort_by=args.sort_by,
+                              cities=args.cities, exclude_cities=args.exclude_city, exclude_keywords=args.exclude_keyword,
+                              include_unknown_grad_year=args.include_unknown_grad_year,
+                              deadline_before=args.deadline_before, deadline_after=args.deadline_after)
         _emit(args, envelope(conn, out, category=args.category, keyword=args.keyword, text=args.text,
                               not_found=[c for c, v in out.items() if not v], **meta))
 
@@ -718,22 +729,46 @@ def cmd_compare(args):
 def cmd_trends(args):
     with _open("jobs") as conn:
         meta = {}
-        rows = q.company_trend(conn, args.company, until=now_ts(), step_days=args.step_days, meta=meta)
+        rows = q.company_trend(conn, args.company, until=now_ts(), step_days=args.step_days, meta=meta,
+                               recruit_type=args.type, start_date=args.start_date, end_date=args.end_date)
         _company_note(args.company, meta.get("company_match"))
         _emit(args, envelope(conn, rows, company=args.company, **meta))
 
 
 def cmd_sources(args):
     with _open("jobs") as conn:
-        rows = q.data_status(conn, now=now_ts())
-        if getattr(args, "problems", False):
-            # 排障用：只看「上次没成功」或「过期」的源（rejected 会一直挂着旧岗位，值得盯）
-            rows = [r for r in rows if r["stale"] or r.get("last_status") != "ok"]
-        if getattr(args, "summary", False):
-            payload = envelope(conn, [], **q.data_status_summary(rows))
+        rows, meta = q.status_report(conn, now=now_ts(), verbose=not args.summary,
+                                     company=args.company, last_status=args.last_status,
+                                     source_id=args.source_id, problems_only=args.problems,
+                                     include_companies=args.include_companies)
+        _emit(args, envelope(conn, rows, **meta))
+
+
+_TIME_ADVICE = {
+    "missing": "缺少最近成功时间，运行 `jobradar update`",
+    "invalid": "快照时间无法解析，运行 `jobradar update --force` 重新下载",
+    "clock_skew": "快照时间超前，先核对本机时钟和数据时间",
+    "stale": "数据已过期，运行 `jobradar update`",
+}
+
+
+def _diagnostic_time(stamp):
+    """Use the same snapshot clock and boundary as every tool response."""
+    try:
+        info = envelope(None, [], as_of=stamp)
+    except (TypeError, ValueError, OverflowError):
+        info = envelope(None, [])
+        state = "invalid"
+    else:
+        if not stamp:
+            state = "missing"
+        elif info.get("snapshot_clock_skew"):
+            state = "clock_skew"
         else:
-            payload = envelope(conn, rows, failing=[r["source_id"] for r in rows if r["stale"]])
-        _emit(args, payload)
+            state = "stale" if info["snapshot_stale"] else "fresh"
+    info.pop("results")
+    info.update(snapshot_status=state, snapshot_clock_skew=state == "clock_skew")
+    return info
 
 
 def _quick_status():
@@ -760,10 +795,14 @@ def _quick_status():
                 readable[kind] = True
         except (OSError, sqlite3.DatabaseError):
             continue
-    advice = "快速检查只验证关键表可读，完整检查请运行 jobradar doctor"
+    info = _diagnostic_time(stamp)
+    advice = []
+    if info["snapshot_stale"]:
+        advice.append(_TIME_ADVICE[info["snapshot_status"]])
     if not all(readable.values()):
-        advice = "部分数据库缺失或不可读，请运行 jobradar update"
-    return {"integrity_checked": False, "readable": readable, "data_as_of": stamp, "advice": advice}
+        advice.append("部分数据库缺失或不可读，请运行 jobradar update")
+    advice.append("快检只验证关键表可读和快照时间，完整检查请运行 jobradar doctor")
+    return {"integrity_checked": False, "readable": readable, **info, "advice": "。".join(advice)}
 
 
 def cmd_doctor(args):
@@ -781,6 +820,7 @@ def cmd_doctor(args):
            "jd_text_db": _local_db_ok(data_dir() / DB_FILES["text"]),
            "calendar_db": _local_db_ok(data_dir() / DB_FILES["calendar"])}
     out["storage"] = storage_usage()
+    out.update(_diagnostic_time(None))
     if not out["jobs_db"] and (data_dir() / DB_FILES["jobs"]).exists():
         # 文件在但打不开：多半是下载被截断/磁盘问题，别让用户对着 traceback 发愣
         out["advice"] = "本地库损坏，运行 `jobradar update --force` 重新下载"
@@ -788,19 +828,22 @@ def cmd_doctor(args):
         return
     if out["jobs_db"]:
         with _open("jobs") as conn:
-            env = envelope(conn, [])
+            out.update(_diagnostic_time(q.data_as_of(conn)))
+            if out["snapshot_status"] == "invalid":
+                out["advice"] = _TIME_ADVICE["invalid"]
+                print(json.dumps(out, ensure_ascii=False, indent=2))
+                return
             out["fields"] = q.field_coverage(conn)
             out["source_health"] = q.source_freshness(q.data_status(conn, now=now_ts()),
                                                       limit=None if getattr(args, "verbose", False) else 10)
-        out.update(data_as_of=env["data_as_of"], stale=env["stale"])
         cov = _text_coverage(data_dir())
         if cov is not None:
             out["jd_text_match"] = round(cov, 3)
         campus_city = (out["fields"] or {}).get("campus_cities")
-        advice = ["数据已过期，运行 `jobradar update`"] if env["stale"] else []
+        advice = [_TIME_ADVICE[out["snapshot_status"]]] if out["snapshot_stale"] else []
         stale_sources = out["source_health"]["counts"]["stale"]
         if stale_sources:
-            advice.append(f"{stale_sources} 个源超过 48 小时未成功刷新或从未成功，"
+            advice.append(f"{stale_sources} 个源超过 48 小时未成功刷新、从未成功或时间超前，"
                           "其岗位下架状态可能滞后；运行 `jobradar sources --problems` 查看，"
                           "投递前打开原始链接确认；下载新快照不保证这些源已恢复")
         if cov is not None and cov < 0.9:
@@ -970,6 +1013,25 @@ def _version() -> str:
     return __version__
 
 
+def _add_role_filters(sp):
+    sp.add_argument("--degree", choices=["大专", "本科", "硕士", "博士"], help="按求职者学历初筛，资格以原文为准")
+    sp.add_argument("--sort-by", choices=["deadline", "recent", "source_date"], help="按截止日、最近观测或来源日期排序")
+    sp.add_argument("--source-date-after", help="来源日期不早于该日，含边界 YYYY-MM-DD")
+    sp.add_argument("--source-date-before", help="来源日期不晚于该日，含边界 YYYY-MM-DD")
+    sp.add_argument("--missing-field", choices=tuple(q.REVIEW_FIELDS), help="单独补查无法确定指定字段的候选，需移除该条件")
+    sp.add_argument("--source-date-kind", choices=q.SOURCE_DATE_KINDS, help="按来源字段口径筛选，不能保证是首次发布")
+    sp.add_argument("--cities", nargs="+", help="多个城市取并集，不能与--city同时使用")
+    sp.add_argument("--exclude-city", action="append", help="排除任一列出的城市，可重复")
+    sp.add_argument("--exclude-keyword", action="append", help="排除标题字面量，可重复；不代表语义排除")
+    sp.add_argument("--include-unknown-grad-year", action="store_true", help="同时保留届次未标注候选，需与--grad-year配合核实")
+    sp.add_argument("--deadline-before", help="YYYY-MM-DD：只看截止日不晚于该日的岗位（找快截止的）")
+    sp.add_argument("--deadline-after", help="YYYY-MM-DD：只看截止日不早于该日的岗位（排除已过期）")
+    sp.add_argument("--source-kind", choices=q.SOURCE_FILTERS["source_kind"], help="官方来源、聚合来源或来源类型未知")
+    sp.add_argument("--record-kind", choices=q.SOURCE_FILTERS["record_kind"], help="单个岗位、招聘简章或记录类型未知")
+    sp.add_argument("--source-state", choices=q.SOURCE_FILTERS["source_state"], help="本版本来源目录的启用状态")
+    sp.add_argument("--observed-only", action="store_true", help="只看过去48小时内来源最近一次成功采集时仍出现的岗位")
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="jobradar", description="中国校招/实习/社招岗位数据查询")
     p.add_argument("--version", action="version", version=f"jobradar {_version()}")
@@ -992,8 +1054,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--force", action="store_true", help="忽略增量比对，强制重新下载全部数据")
 
     sp = add("search", cmd_search, "搜索在招岗位")
-    sp.add_argument("--degree", choices=["大专", "本科", "硕士", "博士"], help="按求职者学历初筛，资格以原文为准")
-    sp.add_argument("--sort-by", choices=["deadline", "recent"], help="截止日优先（未知在后）或最近观测优先")
+    _add_role_filters(sp)
     sp.add_argument("--format", choices=["json", "text", "html"], default="json", help="结构化数据、文字清单或离线网页")
     sp.add_argument("--lang", choices=["zh", "en", "ja", "ko", "es", "fr", "de", "ru"], help="文字和网页的显示语言，保留招聘方原文")
     sp.add_argument("--output", type=Path, help="保存到新的 UTF-8 文件，不覆盖已有文件")
@@ -1009,30 +1070,34 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--category", help="职类，如 技术/产品/算法/后端")
     sp.add_argument("--exclude-category", action="append", help="按固定大类或子类排除，可重复；缺失职类仍需核实")
     sp.add_argument("--city")
-    sp.add_argument("--cities", nargs="+", help="多个城市取并集，不能与--city同时使用")
-    sp.add_argument("--exclude-city", action="append", help="排除任一列出的城市，可重复")
-    sp.add_argument("--exclude-keyword", action="append", help="排除标题字面量，可重复；不代表语义排除")
     sp.add_argument("--exclude-company", action="append", help="排除确定主体，可重复；歧义名称需澄清")
     sp.add_argument("--type", choices=["campus", "intern", "social"])
     sp.add_argument("--grad-year", type=int)
-    sp.add_argument("--include-unknown-grad-year", action="store_true", help="同时保留届次未标注候选，需与--grad-year配合核实")
     sp.add_argument("--keyword", help="标题关键词")
     sp.add_argument("--text", help="全文检索：标题 + JD 原文，多个词用空格分隔（都须出现），如 \"PyTorch 大模型\"")
-    sp.add_argument("--deadline-before", help="YYYY-MM-DD：只看截止日不晚于该日的岗位（找快截止的）")
-    sp.add_argument("--deadline-after", help="YYYY-MM-DD：只看截止日不早于该日的岗位（排除已过期）")
+    sp.add_argument("--after", help="保留原筛选和排序，传上轮 JSON 的 next_page 继续检索")
     sp.add_argument("--include-closed", action="store_true", help="包含已下架或已明确到期的历史岗位")
-    sp.add_argument("--observed-only", action="store_true", help="只看过去48小时内来源最近一次成功采集时仍出现的岗位")
     sp.add_argument("--limit", type=int, default=50)
 
     sp = add("show", cmd_show, "岗位详情（含 JD 原文，若已下载）")
-    sp.add_argument("job_id")
+    sp.add_argument("job_id", nargs="?")
+    sp.add_argument("--url", help="只在本地按原始公开 URL 精确匹配，与岗位 ID 二选一")
+    sp.add_argument("--also", action="append", default=[], help="按上次展示顺序追加 ID，可重复，总计最多 20 个")
+    sp.add_argument("--focus", action="append", choices=q.PASSAGE_TOPICS,
+                    help="仅返回所选主题的原文片段，保留位置和时间。可重复指定，省略可取完整原文")
+    sp.add_argument("--previous-as-of", help="上轮 data_as_of 原值，用于标注数据时间变化")
 
     sp = add("diff", cmd_diff, "最近 N 天的新开/下架/变更")
-    sp.add_argument("--days", type=int, default=7)
+    sp.add_argument("--days", type=int, help="过去 N × 24 小时。未指定时间范围时默认过去 7 天")
+    sp.add_argument("--period", choices=[p.replace("_", "-") for p in q.PERIODS],
+                    help="北京时间自然日、周或月。每周从周一开始")
+    sp.add_argument("--start-date", help="北京时间起始日 YYYY-MM-DD，与 --end-date 同用")
+    sp.add_argument("--end-date", help="北京时间结束日 YYYY-MM-DD，含当天，最晚到查询时刻")
     sp.add_argument("--company", help="公司名；与 --by 一起用时会真的只统计这家公司")
     sp.add_argument("--contains", action="store_true", help="--company 按子串匹配")
     sp.add_argument("--types", help="逗号分隔：open,close,change,reopen")
-    sp.add_argument("--by", choices=["category"], help="按维度聚合：category = 新增岗位按职类统计")
+    sp.add_argument("--type", choices=["campus", "intern", "social"], help="按当前记录的招聘类型筛选事件")
+    sp.add_argument("--by", choices=["category", "company"], help="按职类汇总首次收录，或按公司汇总指定事件")
     sp.add_argument("--limit", type=int, default=200)
 
     sp = add("compare", cmd_compare, "取多家公司同类岗位的 JD 原文，供对比")
@@ -1041,6 +1106,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--keyword", help="标题关键词，如 研发")
     sp.add_argument("--text", help="JD 全文检索词，如 论文；与 --keyword 不同，它在职责/要求原文里找")
     sp.add_argument("--per-company", type=int, default=5)
+    sp.add_argument("--dedupe", action=argparse.BooleanOptionalAction, default=False,
+                    help="按公司内同类记录折叠后再对比，默认保留每条原始记录")
+    _add_role_filters(sp)
     sp.add_argument("--include-frontline", action="store_true", help="对比时包含校招/实习默认过滤的一线岗位")
     sp.add_argument("--exclude-category", action="append", help="按固定大类或子类排除，可重复")
     sp.add_argument("--city", help="所有公司统一按该城市筛选")
@@ -1050,6 +1118,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add("trends", cmd_trends, "某公司在招岗位数随时间变化")
     sp.add_argument("company")
     sp.add_argument("--step-days", type=int, default=7)
+    sp.add_argument("--type", choices=["campus", "intern", "social"], help="按当前招聘类型还原历史观测范围")
+    sp.add_argument("--start-date", help="北京时间起始日，与 --end-date 同用")
+    sp.add_argument("--end-date", help="北京时间截至日，含当天")
 
     sp = add("calendar", cmd_calendar, "招聘日历：各公司批次、网申时间、投递入口（含抓不到 JD 的大厂）")
     sp.add_argument("--group", help="集团，如 阿里巴巴")
@@ -1070,6 +1141,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     add("stats", cmd_stats, "覆盖率：目标公司的日历覆盖、JD 覆盖、岗位与正文数量")
     sp = add("sources", cmd_sources, "各数据源的抓取状态与新鲜度")
+    sp.add_argument("--company", help="按快照中与公司关联的记录核对来源，不推断公司归属")
+    sp.add_argument("--source-id", help="按来源 ID 精确匹配")
+    sp.add_argument("--last-status", choices=["ok", "failed", "rejected"], help="按来源最近一次尝试筛选")
+    sp.add_argument("--include-companies", action="store_true", help="每个来源附最多五家关联公司及省略数")
     sp.add_argument("--problems", action="store_true", help="只看上次未成功或已过期的源")
     sp.add_argument("--summary", action="store_true", help="计数与影响岗位最多的10个异常来源")
     sp = add("doctor", cmd_doctor, "检查本地数据是否存在、是否过期")

@@ -13,6 +13,8 @@ mcp_server = pytest.importorskip("jobradar.mcp_server")
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
+    # This fixture seeds relative timestamps. Query with the same clock as the seed.
+    monkeypatch.setattr("jobradar.core.queries.now_ts", now_ts)
     monkeypatch.setenv("JOBRADAR_HOME", str(tmp_path))
     jobs = connect(tmp_path / "jobs.db", "jobs")
     text = connect(tmp_path / "jd_text.db", "text")

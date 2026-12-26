@@ -11,8 +11,9 @@
 | 文档 | 内容 |
 | :--- | :--- |
 | [2.0 发布说明](RELEASE-2.0.md) | 2.0 发布时的内容与数据规模，供历史参考 |
-| [快速开始](../README.md#快速开始) | 安装、更新与第一条查询 |
+| [快速开始](GETTING-STARTED.md) | 安装、更新与第一条查询 |
 | [安装与版本兼容](INSTALLATION.md) | 正式包安装、版本检查与备用路径 |
+| [Skill 导入与检索](SKILL-GUIDE.md) | 安装目录、九个工具的分工与连续追问 |
 | [第一次使用](GETTING-STARTED.md) | 把需求发给助手、接入并验证第一条查询 |
 | [平台接入](PLATFORMS.md) | WorkBuddy、千问办公、Kimi、ChatGPT、扣子等的接入条件 |
 | [安装渠道](DISTRIBUTION.md) | PyPI、GitHub、Gitee与npm的实际状态 |
