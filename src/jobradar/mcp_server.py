@@ -77,6 +77,7 @@ def _guard(fn, lang=None):
         return error("database", f"本地数据读取失败（{e}）；运行 `jobradar update --force` 重新下载")
 
 
+ReviewField = Literal["degree", "city", "grad_year", "deadline"]
 DateKind = Literal["published", "updated", "mixed", "notice", "unverified", "missing"]
 
 
@@ -96,7 +97,7 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
                 degree: Literal["大专", "本科", "硕士", "博士"] | None = None,
                 sort_by: Literal["deadline", "recent", "source_date"] | None = None,
                 source_date_after: str | None = None, source_date_before: str | None = None,
-                source_date_kind: DateKind | None = None,
+                source_date_kind: DateKind | None = None, missing_field: ReviewField | None = None,
                 source_kind: Literal["official", "aggregator", "unknown"] | None = None,
                 record_kind: Literal["position", "recruitment_notice", "unknown"] | None = None,
                 source_state: Literal["enabled", "disabled", "unknown"] | None = None,
@@ -135,6 +136,8 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
     source_date_after / source_date_before 为含两端的来源日期范围，source_date 按该日期倒序。
     来源日期按当前适配器区分发布 published、更新 updated、混用 mixed、公告 notice、未确认 unverified 和缺失 missing。
     仅看标注发布日期的岗位用 source_date_kind=published，不等于企业首次发布。无日期不能证明没发布。
+    补查未知时仅移除目标条件并给 missing_field=degree、grad_year、city 或 deadline。
+    review_only=true 的整组只供复核，不等于符合。
     续查时保留上轮筛选与排序，after 传上轮 next_page，limit 可以调整。next_page 为空即结束。
     lang 可选，指定后额外返回对应语言的文字清单 summary，保留企业原文。"""
     def run():
@@ -148,7 +151,7 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
                                  text=text, text_conn=text_conn, include_closed=include_closed, observed_only=observed_only,
                                  limit=min(limit, 200), after=after, contains=contains, meta=meta, degree=degree, sort_by=sort_by,
                                  source_date_after=source_date_after, source_date_before=source_date_before,
-                                 source_date_kind=source_date_kind,
+                                 source_date_kind=source_date_kind, missing_field=missing_field,
                                  source_kind=source_kind, record_kind=record_kind, source_state=source_state,
                                  dedupe=dedupe, exclude_store=exclude_store,
                                  deadline_before=deadline_before,
@@ -244,7 +247,7 @@ def compare_roles(companies: list[str], category: str | None = None, keyword: st
                   degree: Literal["大专", "本科", "硕士", "博士"] | None = None,
                   sort_by: Literal["deadline", "recent", "source_date"] | None = None,
                   source_date_after: str | None = None, source_date_before: str | None = None,
-                  source_date_kind: DateKind | None = None,
+                  source_date_kind: DateKind | None = None, missing_field: ReviewField | None = None,
                   cities: list[str] | None = None, exclude_cities: list[str] | None = None,
                   exclude_keywords: list[str] | None = None, include_unknown_grad_year: bool = False,
                   deadline_before: str | None = None, deadline_after: str | None = None) -> dict:
@@ -254,6 +257,7 @@ def compare_roles(companies: list[str], category: str | None = None, keyword: st
     不能据此认定公司未收录或没有招聘。校招/实习默认过滤明确的一线岗位，include_frontline=True可包含；
     筛选与 search_jobs 共用同一实现，可统一选择来源、城市、学历、截止日和最近观测。
     source_date_after / source_date_before 和 source_date_kind 与搜索口径相同，区分发布与更新时间。
+    missing_field 只补查目标字段未知的记录，review_only=true 不能视为符合。
     默认保留全部原记录，dedupe=True 在每家公司内先折叠再截取。company_counts 给出各自口径。
     exclude_categories排除固定职类，company_filters说明各公司的过滤情况。"""
     def run():
@@ -268,7 +272,7 @@ def compare_roles(companies: list[str], category: str | None = None, keyword: st
                                   recruit_type=recruit_type, grad_year=grad_year,
                                   include_frontline=include_frontline, exclude_categories=exclude_categories,
                                   source_date_after=source_date_after, source_date_before=source_date_before,
-                                  source_date_kind=source_date_kind,
+                                  source_date_kind=source_date_kind, missing_field=missing_field,
                                   source_kind=source_kind, source_state=source_state, record_kind=record_kind,
                                   observed_only=observed_only, dedupe=dedupe, degree=degree, sort_by=sort_by,
                                   cities=cities, exclude_cities=exclude_cities, exclude_keywords=exclude_keywords,

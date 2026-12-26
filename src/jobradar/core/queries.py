@@ -199,6 +199,7 @@ SOURCE_FILTERS = {
 }
 
 
+REVIEW_FIELDS = {"degree": "学历", "city": "工作城市", "grad_year": "届次", "deadline": "截止日"}
 SOURCE_DATE_KINDS = ("published", "updated", "mixed", "notice", "unverified", "missing")
 
 
@@ -540,7 +541,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
                 exclude_categories=None, observed_only=False, degree=None, sort_by=None,
                 source_kind=None, record_kind=None, source_state=None, after=None,
                 source_date_after=None, source_date_before=None, source_date_kind=None,
-                _with_text=False, _clock=None) -> list[dict]:
+                missing_field=None, _with_text=False, _clock=None) -> list[dict]:
     """keyword 只匹配标题；text 为全文检索：空格分隔的每个词都须出现在标题或 JD 原文中（需要 text_conn）。
 
     meta 传入 dict 时写入 `company_match`（命中方式/候选），供 CLI/MCP 回显"这是猜的还是确定的"。
@@ -613,6 +614,13 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         raise ValueError("city 必须是非空文本")
     if include_unknown_grad_year and grad_year is None:
         raise ValueError("include_unknown_grad_year 需要同时指定 grad_year")
+    if missing_field is not None:
+        if not isinstance(missing_field, str) or missing_field not in REVIEW_FIELDS:
+            raise ValueError("missing_field 只支持 " + "、".join(REVIEW_FIELDS))
+        supplied = {"degree": degree, "city": city or cities, "grad_year": grad_year,
+                    "deadline": deadline_after or deadline_before}
+        if supplied[missing_field]:
+            raise ValueError(f"missing_field 需单独补查，请先移除{REVIEW_FIELDS[missing_field]}限定并保留其他条件")
     clock = _clock or now_ts()
     today = shanghai_date(clock)
     if meta is not None:
@@ -620,7 +628,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         # 调用方可复用同一个字典，上一轮筛选信息不能泄漏到下一轮。
         for key in ("company_match", "company_coverage", "category_match", "filter_coverage", "hints",
                     "excluded_company_matches", "text_match_semantics", "excluded_category_matches", "frontline_filter",
-                    "degree_filter", "sort_by", "source_filters"):
+                    "degree_filter", "sort_by", "source_filters", "review_only"):
             meta.pop(key, None)
         if sort_by:
             meta["sort_by"] = sort_by
@@ -697,8 +705,14 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
             grad_year, field="grad_year")
     if keyword:
         add("j.title LIKE ? ESCAPE '\\'", _like(keyword))
-    if degree:
+    if degree or missing_field == "degree":
         conn.create_function("jobradar_degree", 1, normalize_degree, deterministic=True)
+    if missing_field:
+        add({"degree": "jobradar_degree(j.degree_min) IS NULL",
+             "grad_year": "j.grad_year IS NULL",
+             "city": "json_array_length(j.cities) = 0",
+             "deadline": "j.apply_end IS NULL"}[missing_field])
+    if degree:
         accepted = DEGREES[:DEGREES.index(degree) + 1]
         add("jobradar_degree(j.degree_min) IN (SELECT value FROM json_each(?))",
             json.dumps(accepted), field="degree_min")
@@ -730,7 +744,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
     from_sql = " FROM job j JOIN company c ON c.id = j.company_id"
     if (terms and os.environ.get("JOBRADAR_BUILD_SEARCH_INDEX") != "1"
             and any((company, category, city, recruit_type, grad_year, keyword,
-                     deadline_before, deadline_after, date_window, source_date_kind, exclude_store, cities, exclude_cities,
+                     deadline_before, deadline_after, date_window, source_date_kind, missing_field, exclude_store, cities, exclude_cities,
                      exclude_keywords, exclude_companies, exclude_categories, observed_only, degree, source_filters))):
         # 只在集合足够小时使用主键读取；较大集合继续原路径，不截断匹配结果。
         with closing(conn.execute("SELECT j.id" + from_sql + " WHERE " + " AND ".join(where), args)) as cursor:
@@ -824,6 +838,9 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
                          "或改用标题关键词/正文检索，不会自动放宽为整个大类")
         if category and category_match.get("title_term"):
             hints.append(f"已在机械/电气职类内筛选标题明写「{category_match['title_term']}」的岗位")
+        if missing_field:
+            meta["review_only"] = True
+            hints.append(f"仅补查{REVIEW_FIELDS[missing_field]}缺失或无法归类的记录，单列为待核实，不能据此认定符合")
         if date_window or source_date_kind or effective_sort == "source_date":
             hints.append("来源日期根据本版适配器区分发布、更新、混用或公告，不能直接作为雇主首次发布日期")
         coverage = {}
@@ -894,7 +911,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
             exclude_cities=exclude_cities, exclude_companies=exclude_companies, exclude_keywords=exclude_keywords,
             exclude_categories=exclude_categories, recruit_type=recruit_type, grad_year=grad_year,
             source_date_after=source_date_after, source_date_before=source_date_before,
-            source_date_kind=source_date_kind,
+            source_date_kind=source_date_kind, missing_field=missing_field,
             degree=degree, deadline_before=deadline_before, deadline_after=deadline_after, **source_filters,
         )
         meta["query"] = {
@@ -916,6 +933,9 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
     if grad_year is not None:
         for row in rows:
             row["grad_year_match"] = "unknown" if row["grad_year"] is None else "explicit"
+    if missing_field:
+        for row in rows:
+            row["review_field"] = missing_field
     _annotate_qualifications(text_conn, rows, terms=terms, with_text=_with_text)
     if degree:
         for row in rows:
@@ -1216,7 +1236,7 @@ def compare_roles(jobs_conn, text_conn, companies, category=None, *, keyword=Non
                   source_state=None, observed_only=False, dedupe=False, degree=None, sort_by=None,
                   cities=None, exclude_cities=None, exclude_keywords=None, include_unknown_grad_year=False,
                   deadline_before=None, deadline_after=None, source_date_after=None, source_date_before=None,
-                  source_date_kind=None) -> dict:
+                  source_date_kind=None, missing_field=None) -> dict:
     """每家公司取 per_company 个同类岗位（按职类、标题关键词和/或 JD 全文）及其 JD 原文。对比由调用方（agent）完成。
     空列表需结合 company_matches、company_filters 区分主体未收录、歧义和筛选后无结果。"""
     if not category and not keyword and not text:
@@ -1237,17 +1257,20 @@ def compare_roles(jobs_conn, text_conn, companies, category=None, *, keyword=Non
                            cities=cities, exclude_cities=exclude_cities, exclude_keywords=exclude_keywords,
                            deadline_after=deadline_after, deadline_before=deadline_before,
                            source_date_after=source_date_after, source_date_before=source_date_before,
-                           source_date_kind=source_date_kind,
+                           source_date_kind=source_date_kind, missing_field=missing_field,
                            source_state=source_state, source_kind=source_kind, record_kind=record_kind,
                            observed_only=observed_only, include_unknown_grad_year=include_unknown_grad_year,
                            dedupe=dedupe, degree=degree, sort_by=sort_by, _with_text=True, _clock=clock)
         matches[name] = search_meta["company_match"]
         totals[name] = {k: search_meta[k] for k in ("total", "returned", "truncated", "count_unit")}
         fields = ("frontline_filter", "hints", "filter_coverage", "degree_filter", "source_filters",
-                  "sort_by", "empty_reason", "company_coverage", "text_match_semantics")
+                  "sort_by", "empty_reason", "company_coverage", "text_match_semantics", "review_only")
         filters[name] = {k: search_meta[k] for k in fields if k in search_meta}
         out[name] = jobs
     if meta is not None:
+        meta.pop("review_only", None)
+        if missing_field:
+            meta["review_only"] = True
         common = {k: v for k, v in search_meta["query"].items() if k not in {"company", "limit", "contains"}}
         meta.update(
             query={**common, "companies": list(out), "per_company": per_company},
