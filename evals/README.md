@@ -9,6 +9,7 @@
 | [questions.yaml](questions.yaml) | 30 个使用场景、预期能力与检查项 |
 | [commands.txt](commands.txt) | 按题号对应的只读查询 |
 | [check_skill_cases.py](../scripts/check_skill_cases.py) | 检查题目是否齐全，验证取证结果与数量上限 |
+| [4.0.0 查询对照](results/2026-12-26.md) | 30 题的取证范围、两种正文存储和九个工具的复测结果 |
 | [2026-10-24-baseline.md](2026-10-24-baseline.md) | 有日期的历史评测结果 |
 
 查询与入库的确定性回归在 [tests/](../tests/) 中运行；端到端问题需结合指定数据快照核对，不能把旧基线视为最新结果。
