@@ -361,4 +361,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # JSON 新增中文行业名。Windows 管道和重定向的默认代码页不一定支持中文。
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     sys.exit(main())
