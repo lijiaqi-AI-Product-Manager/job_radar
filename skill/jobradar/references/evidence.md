@@ -12,7 +12,7 @@
 - 只查官方具体岗位用 `source_kind=official` 和 `record_kind=position`。只看启用配置加 `source_state=enabled`。`aggregator` 保留公开聚合出处，`recruitment_notice` 按公告计，一则可能含多个岗位。`unknown` 不能靠名称猜测。租户重叠或别名合并时不能直接相加。
 - 用户要最近仍出现的记录时传 `observed_only=true`，要求启用来源在过去 48 小时内成功采集且该条在最近成功采集中出现。`sort_by=recent` 只按最近观测排序。即使观测很新，也须分别检查截止时间、正文和入口。
 - 先看 `closed_at`、`apply_end`，再看 `source_enabled`、`source_last_ok`、`last_seen` 和 `availability`。来源停用、过旧、状态未知、最近一次成功时没再见到，都标明原因并当作待核实的历史记录。缺席一次不能直接判定下架。
-- `snapshot_stale=true` 才表示快照整体过旧。若只有 `stale=true`，读个别岗位的限制和 `source_warnings`。`data_status` 默认仅展开部分异常，查单个来源才考虑 `verbose=true`。合规复核日期、正文观测时间、列表观测时间分开引用。
+- `snapshot_stale=true` 时核对快照时间。时间缺失、超过 48 小时或超前都可触发，`snapshot_clock_skew=true` 时先核对时钟。若只有 `stale=true`，读个别岗位的限制和 `source_warnings`。`data_status` 默认仅展开部分异常，查单个来源才考虑 `verbose=true`。合规复核日期、正文观测时间、列表观测时间分开引用。
 
 ## 同一条件下比较
 
