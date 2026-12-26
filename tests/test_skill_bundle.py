@@ -134,3 +134,15 @@ def test_entry_routes_all_registered_tools_to_importable_instructions(bundle):
 def test_user_entrypoint_does_not_require_a_frontend_or_file_delivery(bundle):
     for name, data in bundle.collect_files().items():
         assert b"--format html" not in data and b"--output " not in data, name
+
+
+def test_copyable_skills_root_has_no_accidental_standalone_skill():
+    root = ROOT / "skill"
+    assert [p for p in root.iterdir() if p.is_file() and p.suffix.lower() == ".md"] == []
+    assert {p.parent.name for p in root.glob("*/SKILL.md")} == {"jobradar"}
+
+
+def test_guide_links_cover_the_actual_reference_tree(bundle):
+    guide = (ROOT / "docs/SKILL-GUIDE.md").read_text(encoding="utf8")
+    for name in bundle.collect_files():
+        assert f"](../skill/jobradar/{name})" in guide
