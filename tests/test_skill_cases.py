@@ -138,3 +138,45 @@ def test_workflow_fetches_a_generation_and_does_not_evaluate_untrusted_shell_lin
     assert "jobradar update --no-index" in workflow and "scripts/check_skill_cases.py" in workflow
     assert "eval " not in workflow and "head -c" not in workflow and "download data-latest" not in workflow
     assert "contents: read" in workflow
+
+
+@pytest.mark.parametrize("key", ["lookup-01", "lookup-07"])
+def test_unknown_cohort_is_a_separate_optional_list_with_the_same_scope(runner, key):
+    primary, review = runner.load_plan()[key]
+    first, second = (cli.build_parser().parse_args(step) for step in (primary, review))
+    assert first.grad_year == 2027 and first.missing_field is None
+    assert second.grad_year is None and second.missing_field == "grad_year"
+    for option in ("--company", "--type", "--category"):
+        assert (primary[primary.index(option) + 1] if option in primary else None) == (
+            review[review.index(option) + 1] if option in review else None)
+
+
+@pytest.mark.parametrize(("key", "role", "scope"), [
+    ("lookup-04", "后端开发", "深圳 后端 campus"),
+    ("compare-01", "算法", "阿里 字节跳动 算法 intern"),
+    ("compare-05", "研发项目管理", "药明康德 正大天晴 campus"),
+])
+def test_role_sample_rechecks_titles_without_erasing_the_wider_query(runner, key, role, scope):
+    primary, same_role = runner.load_plan()[key]
+    assert primary[0] == same_role[0]
+    assert set(scope.split()) <= set(same_role)
+    assert same_role[same_role.index("--keyword") + 1] == role
+    assert "--keyword" not in primary or primary[primary.index("--keyword") + 1] != role
+
+
+def test_parent_company_keyword_is_a_lead_after_the_subsidiary_and_calendar_check(runner):
+    direct, batch, title, body = runner.load_plan()["lookup-06"]
+    assert direct[direct.index("--company") + 1] == "阿里巴巴云智能事业群"
+    assert batch[0] == "calendar"
+    for cmd, option in ((title, "--keyword"), (body, "--text")):
+        assert cmd[0] == "search" and cmd[cmd.index(option) + 1] == "云智能"
+        assert cmd[cmd.index("--company") + 1] == "阿里巴巴" and cmd[cmd.index("--type") + 1] == "campus"
+
+
+@pytest.mark.parametrize("result", [{}, {"review_only": False}, {"review_only": True, "query": {"missing_field": "city"}}])
+def test_a_missing_cohort_result_without_its_exact_review_marker_cannot_pass(runner, monkeypatch, result):
+    def fake(_):
+        print(json.dumps({"snapshot_stale": False, "data_as_of": "2026-12-26T00:00:00Z", "results": [], **result}))
+    monkeypatch.setattr(cli, "main", fake)
+    with pytest.raises(ValueError, match="review"):
+        runner.run_cli(["search", "--missing-field", "grad_year"])

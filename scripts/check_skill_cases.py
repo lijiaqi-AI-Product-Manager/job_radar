@@ -95,6 +95,10 @@ def run_cli(args):
     parse_ts(result["data_as_of"])
     rows = result.get("results")
     options = cli.build_parser().parse_args(args)
+    review = getattr(options, "missing_field", None)
+    if review and (result.get("review_only") is not True or not isinstance(result.get("query"), dict)
+                   or result["query"].get("missing_field") != review):
+        raise ValueError("Missing or mismatched review scope")
     if args[0] == "compare":
         if (not isinstance(rows, dict) or set(rows) != set(options.companies)
                 or any(not isinstance(v, list) or len(v) > options.per_company for v in rows.values())):
