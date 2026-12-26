@@ -1819,57 +1819,73 @@ def jd_row_coverage(jobs_conn, text_conn):
     return found / len(ids)
 
 
-def data_summary(jobs_conn, text_conn=None) -> dict:
-    """岗位数据层概况；with_jd_text 为有 JD 正文的在招岗位数（未下载原文库时为 None）。"""
-    clock = now_ts()
-    today = shanghai_date(clock)
-    visible = "closed_at IS NULL AND (apply_end IS NULL OR apply_end >= ?)"
-    open_ids = [r[0] for r in jobs_conn.execute(f"SELECT id FROM job WHERE {visible}", (today,))]
-    companies = jobs_conn.execute(
-        f"SELECT COUNT(DISTINCT company_id) FROM job WHERE {visible}", (today,)).fetchone()[0]
-    recorded = jobs_conn.execute("SELECT COUNT(*) FROM job WHERE closed_at IS NULL").fetchone()[0]
-    with_text = None
-    jd_observation = None
-    if text_conn is not None:
-        params = [lookback_since(2, now=clock), clock, json.dumps(open_ids)]
+def _observed_texts(text_conn, visible_ids, clock):
+    """Read only keys and timestamps, without serializing the entire set into SQL."""
+    lower = lookback_since(2, now=clock)
+    count = fresh = 0
+    oldest = newest = None
+    if visible_ids:
         if is_compact_text(text_conn):
-            table = "jd_ref"
-            body_condition = "body_id NOT IN (SELECT value FROM json_each(?))"
-            params.append(json.dumps(empty_body_ids(text_conn) if open_ids else []))
+            empty = set(empty_body_ids(text_conn))
+            sql = "SELECT job_id, fetched_at, body_id FROM jd_ref"
         else:
-            table = "job_text"
+            empty = set()
             try:
                 text_conn.execute("SELECT octet_length('')").fetchone()
             except sqlite3.OperationalError as error:
                 if "no such function: octet_length" not in str(error):
                     raise
-                body_condition = "(COALESCE(description,'') != '' OR COALESCE(requirements,'') != '')"
+                present = "COALESCE(description,'') != '' OR COALESCE(requirements,'') != ''"
             else:
-                body_condition = "(octet_length(description)>0 OR octet_length(requirements)>0)"
-        observed = text_conn.execute(
-            "SELECT COUNT(*),COALESCE(SUM(fetched_at>=? AND fetched_at<=?),0),MIN(fetched_at),MAX(fetched_at) "
-            f"FROM {table} WHERE job_id IN (SELECT value FROM json_each(?)) AND " + body_condition,
-            params).fetchone()
-        with_text = observed[0]
-        jd_observation = {"fresh_48h": observed[1], "older_than_48h": with_text-observed[1],
-                          "oldest": observed[2], "newest": observed[3]}
-    by_type = dict(jobs_conn.execute(
-        f"SELECT recruit_type, COUNT(*) FROM job WHERE {visible} GROUP BY 1", (today,)).fetchall())
+                present = "octet_length(description)>0 OR octet_length(requirements)>0"
+            sql = f"SELECT job_id, fetched_at, NULL FROM job_text WHERE {present}"
+        with closing(text_conn.execute(sql)) as cursor:
+            for key, stamp, body_id in cursor:
+                if key not in visible_ids or body_id in empty:
+                    continue
+                count += 1
+                fresh += lower <= stamp <= clock
+                if oldest is None or stamp < oldest:
+                    oldest = stamp
+                if newest is None or stamp > newest:
+                    newest = stamp
+    return count, {"fresh_48h": fresh, "older_than_48h": count - fresh, "oldest": oldest, "newest": newest}
+
+
+def data_summary(jobs_conn, text_conn=None) -> dict:
+    """岗位数据层概况。未下载正文库时，正文条数与观测时间保持未知。"""
     from jobradar.source_catalog import catalog
 
+    clock = now_ts()
+    today = shanghai_date(clock)
+    visible = "closed_at IS NULL AND (apply_end IS NULL OR apply_end >= ?)"
+    ids, companies = set(), set()
+    by_type, by_source = Counter(), Counter()
+    with closing(jobs_conn.execute(
+            f"SELECT id, company_id, recruit_type, source_id FROM job WHERE {visible}", (today,))) as cursor:
+        for job_id, company_id, recruit_type, source_id in cursor:
+            if text_conn is not None:
+                ids.add(job_id)
+            if company_id is not None:
+                companies.add(company_id)
+            by_type[recruit_type] += 1
+            by_source[source_id] += 1
+    count = sum(by_type.values())
+    recorded = jobs_conn.execute("SELECT COUNT(*) FROM job WHERE closed_at IS NULL").fetchone()[0]
+    with_text = jd_observation = None
+    if text_conn is not None:
+        with_text, jd_observation = _observed_texts(text_conn, ids, clock)
     sources = catalog()
-    by_record_kind, by_source_kind = {}, {}
-    for source_id, count in jobs_conn.execute(
-            f"SELECT source_id, COUNT(*) FROM job WHERE {visible} GROUP BY source_id", (today,)):
+    by_record_kind, by_source_kind = Counter(), Counter()
+    for source_id, n in sorted(by_source.items()):
         info = sources.get(source_id, {})
-        record_kind, source_kind = info.get("record_kind", "unknown"), info.get("source_kind", "unknown")
-        by_record_kind[record_kind] = by_record_kind.get(record_kind, 0) + count
-        by_source_kind[source_kind] = by_source_kind.get(source_kind, 0) + count
-    return {"open_jobs": len(open_ids), "companies": companies, "with_jd_text": with_text,
+        by_record_kind[info.get("record_kind", "unknown")] += n
+        by_source_kind[info.get("source_kind", "unknown")] += n
+    return {"open_jobs": count, "companies": len(companies), "with_jd_text": with_text,
             "jd_observation": jd_observation,
-            "recorded_open_jobs": recorded, "expired_hidden": recorded - len(open_ids),
+            "recorded_open_jobs": recorded, "expired_hidden": recorded - count,
             "count_as_of": today,
-            "by_recruit_type": by_type,
+            "by_recruit_type": dict(sorted(by_type.items())),
             "category_vocabulary": category_vocabulary(jobs_conn),
-            "by_record_kind": by_record_kind, "by_source_kind": by_source_kind,
+            "by_record_kind": dict(by_record_kind), "by_source_kind": dict(by_source_kind),
             "data_as_of": data_as_of(jobs_conn), "fields": field_coverage(jobs_conn, today=today)}
