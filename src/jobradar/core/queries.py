@@ -490,7 +490,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
                 exclude_keywords=None, exclude_companies=None,
                 include_unknown_grad_year=False, include_frontline=False,
                 exclude_categories=None, observed_only=False, degree=None, sort_by=None,
-                source_kind=None, record_kind=None, source_state=None, _with_text=False) -> list[dict]:
+                source_kind=None, record_kind=None, source_state=None, _with_text=False, _clock=None) -> list[dict]:
     """keyword 只匹配标题；text 为全文检索：空格分隔的每个词都须出现在标题或 JD 原文中（需要 text_conn）。
 
     meta 传入 dict 时写入 `company_match`（命中方式/候选），供 CLI/MCP 回显"这是猜的还是确定的"。
@@ -510,6 +510,8 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         raise ValueError("degree 必须是求职者的学历，可选大专、本科、硕士、博士")
     if sort_by is not None and sort_by not in ("deadline", "recent"):
         raise ValueError("sort_by 请选择 deadline（截止日优先）或 recent（最近观测优先）")
+    if type(dedupe) is not bool:
+        raise ValueError("dedupe 必须为布尔值")
     if type(observed_only) is not bool:
         raise ValueError("observed_only 必须为布尔值")
     if observed_only and include_closed:
@@ -547,7 +549,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         raise ValueError("city 必须是非空文本")
     if include_unknown_grad_year and grad_year is None:
         raise ValueError("include_unknown_grad_year 需要同时指定 grad_year")
-    clock = now_ts()
+    clock = _clock or now_ts()
     today = shanghai_date(clock)
     if meta is not None:
         meta.update(total=0, returned=0, truncated=False, empty_reason=None)
@@ -1029,9 +1031,12 @@ def source_freshness(rows, *, limit=10) -> dict:
 
 def compare_roles(jobs_conn, text_conn, companies, category=None, *, keyword=None, text=None,
                   per_company=5, meta=None, city=None, recruit_type=None, grad_year=None,
-                  include_frontline=False, exclude_categories=None) -> dict:
+                  include_frontline=False, exclude_categories=None, source_kind=None, record_kind=None,
+                  source_state=None, observed_only=False, dedupe=False, degree=None, sort_by=None,
+                  cities=None, exclude_cities=None, exclude_keywords=None, include_unknown_grad_year=False,
+                  deadline_before=None, deadline_after=None) -> dict:
     """每家公司取 per_company 个同类岗位（按职类、标题关键词和/或 JD 全文）及其 JD 原文。对比由调用方（agent）完成。
-    公司无匹配岗位 -> 空列表（调用方据此告知"库里没有"，不得编造）。"""
+    空列表需结合 company_matches、company_filters 区分主体未收录、歧义和筛选后无结果。"""
     if not category and not keyword and not text:
         raise ValueError("compare_roles needs category, keyword or text")
     positive(per_company, "per_company")
@@ -1040,16 +1045,23 @@ def compare_roles(jobs_conn, text_conn, companies, category=None, *, keyword=Non
     for name in companies:
         _company_parameter(name)
     out, matches, totals, filters = {}, {}, {}, {}
-    for name in companies:
+    clock = now_ts()
+    for name in dict.fromkeys(companies):
         search_meta = {}
         jobs = search_jobs(jobs_conn, company=name, category=category, keyword=keyword,
                            text=text, text_conn=text_conn, limit=per_company, meta=search_meta,
                            city=city, recruit_type=recruit_type, grad_year=grad_year,
                            include_frontline=include_frontline, exclude_categories=exclude_categories,
-                           _with_text=True)
+                           cities=cities, exclude_cities=exclude_cities, exclude_keywords=exclude_keywords,
+                           deadline_after=deadline_after, deadline_before=deadline_before,
+                           source_state=source_state, source_kind=source_kind, record_kind=record_kind,
+                           observed_only=observed_only, include_unknown_grad_year=include_unknown_grad_year,
+                           dedupe=dedupe, degree=degree, sort_by=sort_by, _with_text=True, _clock=clock)
         matches[name] = search_meta["company_match"]
-        totals[name] = {k: search_meta[k] for k in ("total", "returned", "truncated")}
-        filters[name] = {k: search_meta[k] for k in ("frontline_filter", "hints") if k in search_meta}
+        totals[name] = {k: search_meta[k] for k in ("total", "returned", "truncated", "count_unit")}
+        fields = ("frontline_filter", "hints", "filter_coverage", "degree_filter", "source_filters",
+                  "sort_by", "empty_reason", "company_coverage", "text_match_semantics")
+        filters[name] = {k: search_meta[k] for k in fields if k in search_meta}
         out[name] = jobs
     if meta is not None:
         meta.update(

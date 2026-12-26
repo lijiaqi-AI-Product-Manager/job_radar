@@ -717,7 +717,12 @@ def cmd_compare(args):
         out = q.compare_roles(conn, text_conn, args.companies, args.category, keyword=args.keyword,
                               text=args.text, per_company=args.per_company, meta=meta,
                               city=args.city, recruit_type=args.type, grad_year=args.grad_year,
-                              include_frontline=args.include_frontline, exclude_categories=args.exclude_category)
+                              include_frontline=args.include_frontline, exclude_categories=args.exclude_category,
+                              source_kind=args.source_kind, source_state=args.source_state, record_kind=args.record_kind,
+                              observed_only=args.observed_only, dedupe=args.dedupe, degree=args.degree, sort_by=args.sort_by,
+                              cities=args.cities, exclude_cities=args.exclude_city, exclude_keywords=args.exclude_keyword,
+                              include_unknown_grad_year=args.include_unknown_grad_year,
+                              deadline_before=args.deadline_before, deadline_after=args.deadline_after)
         _emit(args, envelope(conn, out, category=args.category, keyword=args.keyword, text=args.text,
                               not_found=[c for c, v in out.items() if not v], **meta))
 
@@ -977,6 +982,21 @@ def _version() -> str:
     return __version__
 
 
+def _add_role_filters(sp):
+    sp.add_argument("--degree", choices=["大专", "本科", "硕士", "博士"], help="按求职者学历初筛，资格以原文为准")
+    sp.add_argument("--sort-by", choices=["deadline", "recent"], help="截止日优先（未知在后）或最近观测优先")
+    sp.add_argument("--cities", nargs="+", help="多个城市取并集，不能与--city同时使用")
+    sp.add_argument("--exclude-city", action="append", help="排除任一列出的城市，可重复")
+    sp.add_argument("--exclude-keyword", action="append", help="排除标题字面量，可重复；不代表语义排除")
+    sp.add_argument("--include-unknown-grad-year", action="store_true", help="同时保留届次未标注候选，需与--grad-year配合核实")
+    sp.add_argument("--deadline-before", help="YYYY-MM-DD：只看截止日不晚于该日的岗位（找快截止的）")
+    sp.add_argument("--deadline-after", help="YYYY-MM-DD：只看截止日不早于该日的岗位（排除已过期）")
+    sp.add_argument("--source-kind", choices=q.SOURCE_FILTERS["source_kind"], help="官方来源、聚合来源或来源类型未知")
+    sp.add_argument("--record-kind", choices=q.SOURCE_FILTERS["record_kind"], help="单个岗位、招聘简章或记录类型未知")
+    sp.add_argument("--source-state", choices=q.SOURCE_FILTERS["source_state"], help="本版本来源目录的启用状态")
+    sp.add_argument("--observed-only", action="store_true", help="只看过去48小时内来源最近一次成功采集时仍出现的岗位")
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="jobradar", description="中国校招/实习/社招岗位数据查询")
     p.add_argument("--version", action="version", version=f"jobradar {_version()}")
@@ -999,8 +1019,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--force", action="store_true", help="忽略增量比对，强制重新下载全部数据")
 
     sp = add("search", cmd_search, "搜索在招岗位")
-    sp.add_argument("--degree", choices=["大专", "本科", "硕士", "博士"], help="按求职者学历初筛，资格以原文为准")
-    sp.add_argument("--sort-by", choices=["deadline", "recent"], help="截止日优先（未知在后）或最近观测优先")
+    _add_role_filters(sp)
     sp.add_argument("--format", choices=["json", "text", "html"], default="json", help="结构化数据、文字清单或离线网页")
     sp.add_argument("--lang", choices=["zh", "en", "ja", "ko", "es", "fr", "de", "ru"], help="文字和网页的显示语言，保留招聘方原文")
     sp.add_argument("--output", type=Path, help="保存到新的 UTF-8 文件，不覆盖已有文件")
@@ -1016,22 +1035,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--category", help="职类，如 技术/产品/算法/后端")
     sp.add_argument("--exclude-category", action="append", help="按固定大类或子类排除，可重复；缺失职类仍需核实")
     sp.add_argument("--city")
-    sp.add_argument("--cities", nargs="+", help="多个城市取并集，不能与--city同时使用")
-    sp.add_argument("--exclude-city", action="append", help="排除任一列出的城市，可重复")
-    sp.add_argument("--exclude-keyword", action="append", help="排除标题字面量，可重复；不代表语义排除")
     sp.add_argument("--exclude-company", action="append", help="排除确定主体，可重复；歧义名称需澄清")
     sp.add_argument("--type", choices=["campus", "intern", "social"])
     sp.add_argument("--grad-year", type=int)
-    sp.add_argument("--include-unknown-grad-year", action="store_true", help="同时保留届次未标注候选，需与--grad-year配合核实")
     sp.add_argument("--keyword", help="标题关键词")
     sp.add_argument("--text", help="全文检索：标题 + JD 原文，多个词用空格分隔（都须出现），如 \"PyTorch 大模型\"")
-    sp.add_argument("--deadline-before", help="YYYY-MM-DD：只看截止日不晚于该日的岗位（找快截止的）")
-    sp.add_argument("--deadline-after", help="YYYY-MM-DD：只看截止日不早于该日的岗位（排除已过期）")
     sp.add_argument("--include-closed", action="store_true", help="包含已下架或已明确到期的历史岗位")
-    sp.add_argument("--source-kind", choices=q.SOURCE_FILTERS["source_kind"], help="官方来源、聚合来源或来源类型未知")
-    sp.add_argument("--record-kind", choices=q.SOURCE_FILTERS["record_kind"], help="单个岗位、招聘简章或记录类型未知")
-    sp.add_argument("--source-state", choices=q.SOURCE_FILTERS["source_state"], help="本版本来源目录的启用状态")
-    sp.add_argument("--observed-only", action="store_true", help="只看过去48小时内来源最近一次成功采集时仍出现的岗位")
     sp.add_argument("--limit", type=int, default=50)
 
     sp = add("show", cmd_show, "岗位详情（含 JD 原文，若已下载）")
@@ -1051,6 +1060,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--keyword", help="标题关键词，如 研发")
     sp.add_argument("--text", help="JD 全文检索词，如 论文；与 --keyword 不同，它在职责/要求原文里找")
     sp.add_argument("--per-company", type=int, default=5)
+    sp.add_argument("--dedupe", action=argparse.BooleanOptionalAction, default=False,
+                    help="按公司内同类记录折叠后再对比，默认保留每条原始记录")
+    _add_role_filters(sp)
     sp.add_argument("--include-frontline", action="store_true", help="对比时包含校招/实习默认过滤的一线岗位")
     sp.add_argument("--exclude-category", action="append", help="按固定大类或子类排除，可重复")
     sp.add_argument("--city", help="所有公司统一按该城市筛选")

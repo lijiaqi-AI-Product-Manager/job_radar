@@ -211,11 +211,22 @@ def new_jobs_by_category(days: int = 7, limit: int = 10, company: str | None = N
 def compare_roles(companies: list[str], category: str | None = None, keyword: str | None = None,
                   text: str | None = None, per_company: int = 5, city: str | None = None,
                   recruit_type: str | None = None, grad_year: int | None = None,
-                  include_frontline: bool = False, exclude_categories: list[str] | None = None) -> dict:
+                  include_frontline: bool = False, exclude_categories: list[str] | None = None,
+                  source_kind: Literal["official", "aggregator", "unknown"] | None = None,
+                  record_kind: Literal["position", "recruitment_notice", "unknown"] | None = None,
+                  source_state: Literal["enabled", "disabled", "unknown"] | None = None,
+                  observed_only: bool = False, dedupe: bool = False,
+                  degree: Literal["大专", "本科", "硕士", "博士"] | None = None,
+                  sort_by: Literal["deadline", "recent"] | None = None,
+                  cities: list[str] | None = None, exclude_cities: list[str] | None = None,
+                  exclude_keywords: list[str] | None = None, include_unknown_grad_year: bool = False,
+                  deadline_before: str | None = None, deadline_after: str | None = None) -> dict:
     """取多家公司同类岗位的 JD 原文，供对比要求差异。按职类 category、标题关键词 keyword
     或 JD 全文 text 选岗位（至少给一个）。missing_companies 是未收录公司；no_matching_jobs
     是已收录但筛选后没有岗位；ambiguous_companies 需要澄清名称。旧字段 not_found 汇总所有空结果，
     不能据此认定公司未收录或没有招聘。校招/实习默认过滤明确的一线岗位，include_frontline=True可包含；
+    筛选与 search_jobs 共用同一实现，可统一选择来源、城市、学历、截止日和最近观测。
+    默认保留全部原记录，dedupe=True 在每家公司内先折叠再截取。company_counts 给出各自口径。
     exclude_categories排除固定职类，company_filters说明各公司的过滤情况。"""
     def run():
         with db("jobs") as conn, db("text", required=False) as text_conn:
@@ -227,7 +238,12 @@ def compare_roles(companies: list[str], category: str | None = None, keyword: st
             out = q.compare_roles(conn, text_conn, companies, category, keyword=keyword, text=text,
                                   per_company=min(per_company, 20), meta=meta, city=city,
                                   recruit_type=recruit_type, grad_year=grad_year,
-                                  include_frontline=include_frontline, exclude_categories=exclude_categories)
+                                  include_frontline=include_frontline, exclude_categories=exclude_categories,
+                                  source_kind=source_kind, source_state=source_state, record_kind=record_kind,
+                                  observed_only=observed_only, dedupe=dedupe, degree=degree, sort_by=sort_by,
+                                  cities=cities, exclude_cities=exclude_cities, exclude_keywords=exclude_keywords,
+                                  include_unknown_grad_year=include_unknown_grad_year,
+                                  deadline_before=deadline_before, deadline_after=deadline_after)
             return envelope(conn, out, category=category, keyword=keyword, text=text,
                             not_found=[c for c, v in out.items() if not v], **meta)
     return _guard(run)

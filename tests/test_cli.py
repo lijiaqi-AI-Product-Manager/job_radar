@@ -13,6 +13,8 @@ from jobradar.timeutil import now_ts
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
+    # This fixture seeds relative timestamps. Query with the same clock as the seed.
+    monkeypatch.setattr("jobradar.core.queries.now_ts", now_ts)
     monkeypatch.setenv("JOBRADAR_HOME", str(tmp_path))
     jobs = connect(tmp_path / "jobs.db", "jobs")
     text = connect(tmp_path / "jd_text.db", "text")
@@ -635,6 +637,7 @@ def test_doctor_warns_about_stale_source_despite_fresh_snapshot(home, capsys, mo
     now = "2026-11-01T00:00:00Z"
     monkeypatch.setattr(cli, "now_ts", lambda: now)
     monkeypatch.setattr(local, "now_ts", lambda: now)
+    monkeypatch.setattr("jobradar.core.queries.now_ts", lambda: now)
     with connect(home / "jobs.db", "jobs") as conn:
         conn.execute("UPDATE source_run SET ts=? WHERE source_id='s1'", ("2026-10-28T00:00:00Z",))
         conn.execute("UPDATE source_run SET ts=? WHERE source_id='s2'", (now,))
