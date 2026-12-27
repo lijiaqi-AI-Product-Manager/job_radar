@@ -570,7 +570,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
                 exclude_categories=None, observed_only=False, degree=None, sort_by=None,
                 source_kind=None, record_kind=None, source_state=None, after=None,
                 source_date_after=None, source_date_before=None, source_date_kind=None,
-                missing_field=None, _with_text=False, _clock=None, title_any=None, within_ids=None) -> list[dict]:
+                missing_field=None, _with_text=False, _clock=None, title_any=None, within_ids=None, exclude_ids=None) -> list[dict]:
     """keyword 只匹配标题；text 为全文检索：空格分隔的每个词都须出现在标题或 JD 原文中（需要 text_conn）。
 
     meta 传入 dict 时写入 `company_match`（命中方式/候选），供 CLI/MCP 回显"这是猜的还是确定的"。
@@ -632,6 +632,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
     _date_parameter(deadline_after, "deadline_after")
     if deadline_before and deadline_after and deadline_before < deadline_after:
         raise ValueError("截止日范围起止颠倒")
+    exclude_ids = _id_scope(exclude_ids, "exclude_ids")
     within_ids = _id_scope(within_ids, "within_ids")
     if title_any is not None:
         title_any = _text_list(title_any, "title_any")
@@ -671,6 +672,8 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         # 快照可能早于今天：明示截止日一过就从当前岗位中隐藏，无需等该源再次成功抓取。
         # 这是查询过滤，不改 closed_at / miss_count，失败与拒收仍不能改变岗位状态。
         add("(j.apply_end IS NULL OR j.apply_end >= ?)", today)
+    if exclude_ids:
+        add("j.id NOT IN (SELECT value FROM json_each(?))", json.dumps(exclude_ids))
     if within_ids:
         encoded_ids = json.dumps(within_ids)
         add("j.id IN (SELECT value FROM json_each(?))", encoded_ids)
@@ -927,6 +930,8 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
             hints.append("排除城市按岗位列出的任一城市执行；城市缺失仍未知，不能据此保证工作地符合要求")
         if exclude_keywords:
             hints.append("排除关键词仅匹配标题字面量，不代表已排除正文中的资格要求或语义相近岗位")
+        if exclude_ids:
+            hints.append("只排除指定记录，其他来源或同组的不同 ID 仍可能出现；请复核公司、标题和链接")
         if excluded_categories:
             hints.append("职类排除只按已标注的大类、子类及登记旧值执行；职类缺失仍可能包含相关岗位，需要核实标题和原文")
         removed = 0
@@ -957,7 +962,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
             exclude_cities=exclude_cities, exclude_companies=exclude_companies, exclude_keywords=exclude_keywords,
             exclude_categories=exclude_categories, recruit_type=recruit_type, grad_year=grad_year,
             source_date_after=source_date_after, source_date_before=source_date_before,
-            source_date_kind=source_date_kind, missing_field=missing_field, title_any=title_any,
+            source_date_kind=source_date_kind, missing_field=missing_field, exclude_ids=exclude_ids, title_any=title_any,
             degree=degree, deadline_before=deadline_before, deadline_after=deadline_after, **source_filters,
         )
         meta["query"] = {
@@ -1478,7 +1483,7 @@ def compare_roles(jobs_conn, text_conn, companies, category=None, *, keyword=Non
                   source_state=None, observed_only=False, dedupe=False, degree=None, sort_by=None,
                   cities=None, exclude_cities=None, exclude_keywords=None, include_unknown_grad_year=False,
                   deadline_before=None, deadline_after=None, source_date_after=None, source_date_before=None,
-                  source_date_kind=None, missing_field=None, focus=None, title_any=None) -> dict:
+                  source_date_kind=None, missing_field=None, focus=None, title_any=None, exclude_ids=None) -> dict:
     """每家公司取 per_company 个同类岗位（按职类、标题关键词和/或 JD 全文）及其 JD 原文。对比由调用方（agent）完成。
     空列表需结合 company_matches、company_filters 区分主体未收录、歧义和筛选后无结果。"""
     if not category and not keyword and not text and title_any is None:
@@ -1500,7 +1505,7 @@ def compare_roles(jobs_conn, text_conn, companies, category=None, *, keyword=Non
                            cities=cities, exclude_cities=exclude_cities, exclude_keywords=exclude_keywords,
                            deadline_after=deadline_after, deadline_before=deadline_before,
                            source_date_after=source_date_after, source_date_before=source_date_before,
-                           source_date_kind=source_date_kind, missing_field=missing_field, title_any=title_any,
+                           source_date_kind=source_date_kind, missing_field=missing_field, exclude_ids=exclude_ids, title_any=title_any,
                            source_state=source_state, source_kind=source_kind, record_kind=record_kind,
                            observed_only=observed_only, include_unknown_grad_year=include_unknown_grad_year,
                            dedupe=dedupe, degree=degree, sort_by=sort_by, _with_text=True, _clock=clock)

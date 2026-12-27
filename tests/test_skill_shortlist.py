@@ -109,3 +109,28 @@ def test_within_ids_applies_before_text_and_can_include_closed_records(pool):
 def test_within_ids_requires_an_explicit_nonempty_set(pool, identity):
     with pytest.raises(ValueError, match="within_ids"):
         q.search_jobs(pool[0], within_ids=identity)
+
+
+@pytest.mark.parametrize("compare", [True, False])
+def test_exclude_ids_no_other_record_is_lost(pool, capsys, compare):
+    out = parity(["--exclude-id", "s1:1", "--exclude-id", "none", "--keyword", "开发"],
+                 dict(exclude_ids=["s1:1", "none"], keyword="开发"), capsys, compare=compare)
+    rows = out["results"]
+    assert ids(rows["腾讯"] + rows["京东"] if compare else rows) == ["s1:3", "s1:6"]
+    assert out["query"]["exclude_ids"] == ["s1:1", "none"]
+
+
+def test_exclude_ids_is_exact_and_scoped_before_pagination(pool):
+    j, _ = pool
+    meta = {}
+    options = dict(within_ids=["s1:1", "s1:2", "s1:3"], exclude_ids=["s1:1", "1' OR 1=1"], limit=1)
+    assert ids(q.search_jobs(j, meta=meta, **options)) == ["s1:2"]
+    assert meta["total"] == 2
+    assert ids(q.search_jobs(j, after=meta["next_page"], **options)) == ["s1:3"]
+    with pytest.raises(ValueError, match="重新"):
+        q.search_jobs(j, after=meta["next_page"], within_ids=options["within_ids"])
+
+
+def test_exclude_ids_never_treats_a_string_as_a_list(pool):
+    with pytest.raises(ValueError, match="exclude_ids"):
+        q.search_jobs(pool[0], exclude_ids="s1:1")
