@@ -1,0 +1,84 @@
+"""A search is one reproducible scope even for cross-company candidate lists."""
+import asyncio
+import json
+from contextlib import closing
+
+import pytest
+
+from helpers import T, make_job
+from jobradar import cli, source_catalog
+from jobradar.core import queries as q
+from jobradar.pipeline.ingest import ingest_run, upsert_texts
+from jobradar.store.migrate import connect
+
+
+@pytest.fixture
+def pool(tmp_path, monkeypatch):
+    monkeypatch.setenv("JOBRADAR_HOME", str(tmp_path))
+    monkeypatch.setattr(q, "now_ts", lambda: T(10))
+    monkeypatch.setattr(source_catalog, "catalog", lambda: {
+        "s1": {"enabled": True, "source_kind": "official", "record_kind": "position"},
+        "s2": {"enabled": True, "source_kind": "aggregator", "record_kind": "position"},
+    })
+    rows = [make_job(i, company="腾讯" if i < 4 else "京东", title=title,
+                     cities=["上海"] if i == 4 else ["深圳"],
+                     requirements="熟悉 Python。" if i % 2 else "中文。")
+            for i, title in enumerate(["开发", "AI研发", "研发开发", "A_100%", "产品研发", "开发"], 1)]
+    with closing(connect(tmp_path / "jobs.db", "jobs")) as j, closing(connect(tmp_path / "jd_text.db", "text")) as x:
+        ingest_run(j, "s1", rows, ts=T(9))
+        upsert_texts(x, rows, ts=T(9))
+        j.commit()
+        x.commit()
+        yield j, x
+
+
+def parity(cmd, kwargs, capsys, *, compare=False):
+    mcp = pytest.importorskip("jobradar.mcp_server")
+    cli.main([*(["compare", "腾讯", "京东"] if compare else ["search"]), *cmd])
+    local = json.loads(capsys.readouterr().out)
+    if compare:
+        kwargs["companies"] = ["腾讯", "京东"]
+    packet = asyncio.run(mcp.server.call_tool("compare_roles" if compare else "search_jobs", kwargs))
+    assert not packet.is_error, packet
+    remote = json.loads(packet.content[0].text)
+    assert remote["results"] == local["results"]
+    return local
+
+
+def ids(rows):
+    return [r["id"] for r in rows]
+
+
+@pytest.mark.parametrize("compare", [True, False])
+def test_title_union_with_shared_results_and_hard_filters(pool, capsys, compare):
+    out = parity(["--title-any", "研发", "--title-any", "开发", "--city", "深圳"],
+                 dict(title_any=["研发", "开发"], city="深圳"), capsys, compare=compare)
+    assert out["query"]["title_any"] == ["研发", "开发"]
+    if compare:
+        assert ids(out["results"]["腾讯"]) == ["s1:1", "s1:2", "s1:3"]
+        assert ids(out["results"]["京东"]) == ["s1:5", "s1:6"]
+    else:
+        assert out["total"] == 5
+
+
+def test_title_union_literal_and_intersection(pool):
+    j, x = pool
+    assert ids(q.search_jobs(j, title_any=["%", "_"])) == ["s1:4"]
+    assert ids(q.search_jobs(j, title_any=["ai", "开发"], keyword="研发")) == ["s1:2", "s1:3"]
+    assert ids(q.search_jobs(j, title_any=["研发", "开发"], text="Python", text_conn=x,
+                             exclude_keywords=["产品"])) == ["s1:1", "s1:3"]
+
+
+def test_title_union_bound_to_page(pool):
+    j, _ = pool
+    meta = {}
+    q.search_jobs(j, title_any=[" 开发 ", "开发"], limit=1, meta=meta)
+    assert meta["query"]["title_any"] == ["开发"]
+    with pytest.raises(ValueError, match="重新"):
+        q.search_jobs(j, title_any=["研发"], after=meta["next_page"])
+
+
+@pytest.mark.parametrize("terms", [[], "研发", [" "], [None], ["x" * 257], [str(i) for i in range(17)]])
+def test_title_union_invalid_input_never_widens(pool, terms):
+    with pytest.raises(ValueError, match="title_any"):
+        q.search_jobs(pool[0], title_any=terms)

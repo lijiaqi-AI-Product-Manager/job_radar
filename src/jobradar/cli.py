@@ -653,7 +653,7 @@ def cmd_search(args):
                              recruit_type=args.type, grad_year=args.grad_year, keyword=args.keyword,
                              text=args.text, text_conn=text, include_closed=args.include_closed,
                              source_date_after=args.source_date_after, source_date_before=args.source_date_before,
-                             source_date_kind=args.source_date_kind, missing_field=args.missing_field,
+                             source_date_kind=args.source_date_kind, missing_field=args.missing_field, title_any=args.title_any,
                              observed_only=args.observed_only, degree=args.degree, sort_by=args.sort_by,
                              source_kind=args.source_kind, record_kind=args.record_kind, source_state=args.source_state,
                              limit=args.limit, after=args.after, contains=args.contains, meta=meta,
@@ -708,7 +708,7 @@ def cmd_compare(args):
     with _open("jobs") as conn, _open("text", required=False) as text_conn:
         if text_conn is None:
             raise SystemExit("对比需要 JD 原文库：先运行 `jobradar update`。")
-        if not args.category and not args.keyword and not args.text:
+        if not args.category and not args.keyword and not args.text and args.title_any is None:
             raise SystemExit("compare 需要 --category、--keyword 或 --text")
         meta = {}
         out = q.compare_roles(conn, text_conn, args.companies, args.category, keyword=args.keyword,
@@ -717,7 +717,7 @@ def cmd_compare(args):
                               include_frontline=args.include_frontline, exclude_categories=args.exclude_category,
                               source_kind=args.source_kind, source_state=args.source_state, record_kind=args.record_kind,
                               source_date_after=args.source_date_after, source_date_before=args.source_date_before,
-                              source_date_kind=args.source_date_kind, missing_field=args.missing_field,
+                              source_date_kind=args.source_date_kind, missing_field=args.missing_field, title_any=args.title_any,
                               observed_only=args.observed_only, dedupe=args.dedupe, degree=args.degree, sort_by=args.sort_by,
                               cities=args.cities, exclude_cities=args.exclude_city, exclude_keywords=args.exclude_keyword,
                               include_unknown_grad_year=args.include_unknown_grad_year,
@@ -1014,6 +1014,7 @@ def _version() -> str:
 
 
 def _add_role_filters(sp):
+    sp.add_argument("--title-any", action="append", help="标题至少包含一个给定字面量，最多16项；与 keyword 取交集")
     sp.add_argument("--degree", choices=["大专", "本科", "硕士", "博士"], help="按求职者学历初筛，资格以原文为准")
     sp.add_argument("--sort-by", choices=["deadline", "recent", "source_date"], help="按截止日、最近观测或来源日期排序")
     sp.add_argument("--source-date-after", help="来源日期不早于该日，含边界 YYYY-MM-DD")
