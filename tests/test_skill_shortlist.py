@@ -401,3 +401,33 @@ def test_search_focus_does_not_fetch_body_per_row(pool):
     assert len([s for s in sql if s.startswith("SELECT")]) == 1
     with pytest.raises(ValueError, match="focus"):
         q.search_jobs(j, text_conn=x, focus=["unknown"])
+
+
+def test_option_consistency_when_comparison_has_no_selector(pool):
+    with pytest.raises(ValueError, match="title_any"):
+        q.compare_roles(*pool, ["腾讯"])
+    with pytest.raises(SystemExit, match="--title-any"):
+        cli.main(["compare", "腾讯"])
+    mcp = pytest.importorskip("jobradar.mcp_server")
+    assert "title_any" in mcp.compare_roles(["腾讯"])["error"]
+
+
+def test_option_consistency_across_core_cli_and_mcp():
+    import inspect
+    from typing import get_args
+
+    mcp = pytest.importorskip("jobradar.mcp_server")
+    assert set(get_args(mcp.Topic)) == set(q.PASSAGE_TOPICS)
+    assert set(get_args(mcp.Period)) == set(q.PERIODS)
+    assert set(get_args(mcp.ReviewField)) == set(q.REVIEW_FIELDS)
+    assert set(get_args(mcp.DateKind)) == set(q.SOURCE_DATE_KINDS)
+    mapping = {"type": "recruit_type", "exclude_city": "exclude_cities", "exclude_company": "exclude_companies",
+               "exclude_keyword": "exclude_keywords", "exclude_category": "exclude_categories",
+               "within_id": "within_ids", "exclude_id": "exclude_ids"}
+    for tokens, function in [(["search"], "search_jobs"), (["compare", "腾讯"], "compare_roles")]:
+        args = vars(cli.build_parser().parse_args(tokens))
+        cli_flags = {mapping.get(k, k) for k in args if k not in {"lang", "cmd", "fn", "table", "format", "output"}}
+        mcp_flags = set(inspect.signature(getattr(mcp, function)).parameters) - {"lang"}
+        core_flags = set(inspect.signature(getattr(q, function)).parameters)
+        core_flags -= {"conn", "jobs_conn", "text_conn", "meta", "_with_text", "_clock"}
+        assert cli_flags == core_flags == mcp_flags

@@ -653,10 +653,14 @@ def cmd_search(args):
                              recruit_type=args.type, grad_year=args.grad_year, keyword=args.keyword,
                              text=args.text, text_conn=text, include_closed=args.include_closed,
                              source_date_after=args.source_date_after, source_date_before=args.source_date_before,
-                             source_date_kind=args.source_date_kind, missing_field=args.missing_field, review_unknowns=args.review_unknowns, source_id=args.source_id, first_seen_period=args.first_seen_period, latest_ok_only=args.latest_ok_only, exclude_ids=args.exclude_id, title_any=args.title_any,
+                             source_date_kind=args.source_date_kind, missing_field=args.missing_field,
+                             review_unknowns=args.review_unknowns, source_id=args.source_id,
+                             first_seen_period=args.first_seen_period, latest_ok_only=args.latest_ok_only,
+                             exclude_ids=args.exclude_id, title_any=args.title_any,
                              observed_only=args.observed_only, degree=args.degree, sort_by=args.sort_by,
                              source_kind=args.source_kind, record_kind=args.record_kind, source_state=args.source_state,
-                             limit=args.limit, after=args.after, within_ids=args.within_id, variant_of=args.variant_of, focus=args.focus, contains=args.contains, meta=meta,
+                             limit=args.limit, after=args.after, within_ids=args.within_id,
+                             variant_of=args.variant_of, focus=args.focus, contains=args.contains, meta=meta,
                              dedupe=args.dedupe, exclude_store=args.exclude_store,
                              include_frontline=args.include_frontline, exclude_categories=args.exclude_category,
                              deadline_before=getattr(args, "deadline_before", None),
@@ -709,7 +713,7 @@ def cmd_compare(args):
         if text_conn is None:
             raise SystemExit("对比需要 JD 原文库：先运行 `jobradar update`。")
         if not args.category and not args.keyword and not args.text and args.title_any is None:
-            raise SystemExit("compare 需要 --category、--keyword 或 --text")
+            raise SystemExit("compare 需要 --category、--keyword、--title-any 或 --text")
         meta = {}
         out = q.compare_roles(conn, text_conn, args.companies, args.category, keyword=args.keyword,
                               text=args.text, per_company=args.per_company, meta=meta, focus=args.focus,
@@ -717,7 +721,10 @@ def cmd_compare(args):
                               include_frontline=args.include_frontline, exclude_categories=args.exclude_category,
                               source_kind=args.source_kind, source_state=args.source_state, record_kind=args.record_kind,
                               source_date_after=args.source_date_after, source_date_before=args.source_date_before,
-                              source_date_kind=args.source_date_kind, missing_field=args.missing_field, review_unknowns=args.review_unknowns, source_id=args.source_id, first_seen_period=args.first_seen_period, latest_ok_only=args.latest_ok_only, exclude_ids=args.exclude_id, title_any=args.title_any,
+                              source_date_kind=args.source_date_kind, missing_field=args.missing_field,
+                              review_unknowns=args.review_unknowns, source_id=args.source_id,
+                              first_seen_period=args.first_seen_period, latest_ok_only=args.latest_ok_only,
+                              exclude_ids=args.exclude_id, title_any=args.title_any,
                               observed_only=args.observed_only, dedupe=args.dedupe, degree=args.degree, sort_by=args.sort_by,
                               cities=args.cities, exclude_cities=args.exclude_city, exclude_keywords=args.exclude_keyword,
                               include_unknown_grad_year=args.include_unknown_grad_year,

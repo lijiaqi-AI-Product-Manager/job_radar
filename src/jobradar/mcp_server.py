@@ -78,9 +78,11 @@ def _guard(fn, lang=None):
 
 
 Period = Literal["today", "yesterday", "this_week", "last_week", "this_month", "last_month"]
-Topic = Literal["attendance", "duration", "work_mode", "conversion", "arrival", "pay",
-                                "experience", "degree", "major", "language", "graduation", "enrollment",
-                                "travel", "shifts", "work_permit", "materials", "application_window"]
+Topic = Literal[
+    "attendance", "duration", "work_mode", "conversion", "arrival", "pay",
+    "experience", "degree", "major", "language", "graduation", "enrollment",
+    "travel", "shifts", "work_permit", "materials", "application_window",
+]
 ReviewField = Literal["degree", "city", "grad_year", "deadline"]
 DateKind = Literal["published", "updated", "mixed", "notice", "unverified", "missing"]
 
@@ -171,9 +173,13 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
             rows = q.search_jobs(conn, company=company, category=category, city=city,
                                  recruit_type=recruit_type, grad_year=grad_year, keyword=keyword,
                                  text=text, text_conn=text_conn, include_closed=include_closed, observed_only=observed_only,
-                                 limit=min(limit, 200), after=after, within_ids=within_ids, variant_of=variant_of, focus=focus, contains=contains, meta=meta, degree=degree, sort_by=sort_by,
+                                 limit=min(limit, 200), after=after, within_ids=within_ids, variant_of=variant_of,
+                                 focus=focus, contains=contains, meta=meta, degree=degree, sort_by=sort_by,
                                  source_date_after=source_date_after, source_date_before=source_date_before,
-                                 source_date_kind=source_date_kind, missing_field=missing_field, review_unknowns=review_unknowns, source_id=source_id, first_seen_period=first_seen_period, latest_ok_only=latest_ok_only, exclude_ids=exclude_ids, title_any=title_any,
+                                 source_date_kind=source_date_kind, missing_field=missing_field,
+                                 review_unknowns=review_unknowns, source_id=source_id,
+                                 first_seen_period=first_seen_period, latest_ok_only=latest_ok_only,
+                                 exclude_ids=exclude_ids, title_any=title_any,
                                  source_kind=source_kind, record_kind=record_kind, source_state=source_state,
                                  dedupe=dedupe, exclude_store=exclude_store,
                                  deadline_before=deadline_before,
@@ -287,8 +293,8 @@ def compare_roles(companies: list[str], category: str | None = None, keyword: st
                   first_seen_period: Period | None = None,
                   source_id: str | None = None,
                   review_unknowns: bool = False) -> dict:
-    """取多家公司同类岗位的 JD 原文，供对比要求差异。按职类 category、标题关键词 keyword
-    、标题并集 title_any 或 JD 全文 text 选岗位（至少给一个）。missing_companies 是未收录公司；no_matching_jobs
+    """取多家公司同类岗位的 JD 原文，供对比要求差异。按职类 category、标题关键词 keyword、
+    标题并集 title_any 或 JD 全文 text 选岗位（至少给一个）。missing_companies 是未收录公司；no_matching_jobs
     是已收录但筛选后没有岗位；ambiguous_companies 需要澄清名称。旧字段 not_found 汇总所有空结果，
     不能据此认定公司未收录或没有招聘。shared_employers 列出指向同一主体的输入，不可相加。校招/实习默认过滤明确的一线岗位，include_frontline=True可包含；
     筛选与 search_jobs 共用同一实现，可统一选择来源、城市、学历、截止日和最近观测。
@@ -299,7 +305,8 @@ def compare_roles(companies: list[str], category: str | None = None, keyword: st
     source_id 按来源健康查询返回的完整来源 ID 精确追查岗位。
     review_unknowns 仅补查城市、届次、学历、截止日中所筛条件有缺失且无已知不符的记录。
     source_date_after / source_date_before 和 source_date_kind 与搜索口径相同，区分发布与更新时间。
-    missing_field 只补查目标字段未知的记录，review_only=true 不能视为符合。
+    missing_field 只补查目标字段未知的记录。review_unknowns 保留原条件，单列缺一项或多项的记录。
+    review_only=true 不能视为符合。
     默认保留全部原记录，dedupe=True 在每家公司内先折叠再截取。company_counts 给出各自口径。
     focus 可按与 get_job 相同的主题只返回原文片段，未命中不代表不限。
     exclude_categories排除固定职类，company_filters说明各公司的过滤情况。"""
@@ -308,14 +315,17 @@ def compare_roles(companies: list[str], category: str | None = None, keyword: st
             if text_conn is None:
                 return {"error": "对比需要 JD 原文库：运行 `jobradar update`", "results": {}}
             if not category and not keyword and not text and title_any is None:
-                return {"error": "需要 category、keyword 或 text", "results": {}}
+                return {"error": "需要 category、keyword、title_any 或 text", "results": {}}
             meta = {}
             out = q.compare_roles(conn, text_conn, companies, category, keyword=keyword, text=text,
                                   per_company=min(per_company, 20), meta=meta, focus=focus, city=city,
                                   recruit_type=recruit_type, grad_year=grad_year,
                                   include_frontline=include_frontline, exclude_categories=exclude_categories,
                                   source_date_after=source_date_after, source_date_before=source_date_before,
-                                  source_date_kind=source_date_kind, missing_field=missing_field, review_unknowns=review_unknowns, source_id=source_id, first_seen_period=first_seen_period, latest_ok_only=latest_ok_only, exclude_ids=exclude_ids, title_any=title_any,
+                                  source_date_kind=source_date_kind, missing_field=missing_field,
+                                  review_unknowns=review_unknowns, source_id=source_id,
+                                  first_seen_period=first_seen_period, latest_ok_only=latest_ok_only,
+                                  exclude_ids=exclude_ids, title_any=title_any,
                                   source_kind=source_kind, source_state=source_state, record_kind=record_kind,
                                   observed_only=observed_only, dedupe=dedupe, degree=degree, sort_by=sort_by,
                                   cities=cities, exclude_cities=exclude_cities, exclude_keywords=exclude_keywords,

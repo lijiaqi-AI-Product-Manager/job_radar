@@ -609,7 +609,9 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
                 exclude_categories=None, observed_only=False, degree=None, sort_by=None,
                 source_kind=None, record_kind=None, source_state=None, after=None,
                 source_date_after=None, source_date_before=None, source_date_kind=None,
-                missing_field=None, _with_text=False, _clock=None, focus=None, title_any=None, within_ids=None, variant_of=None, exclude_ids=None, latest_ok_only=False, first_seen_period=None, source_id=None, review_unknowns=False) -> list[dict]:
+                missing_field=None, _with_text=False, _clock=None, focus=None, title_any=None, within_ids=None,
+                variant_of=None, exclude_ids=None, latest_ok_only=False, first_seen_period=None, source_id=None,
+                review_unknowns=False) -> list[dict]:
     """keyword 只匹配标题；text 为全文检索：空格分隔的每个词都须出现在标题或 JD 原文中（需要 text_conn）。
 
     meta 传入 dict 时写入 `company_match`（命中方式/候选），供 CLI/MCP 回显"这是猜的还是确定的"。
@@ -1055,7 +1057,9 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
             exclude_cities=exclude_cities, exclude_companies=exclude_companies, exclude_keywords=exclude_keywords,
             exclude_categories=exclude_categories, recruit_type=recruit_type, grad_year=grad_year,
             source_date_after=source_date_after, source_date_before=source_date_before,
-            source_date_kind=source_date_kind, missing_field=missing_field, review_unknowns=review_unknowns, source_id=source_id, first_seen_period=first_seen_period, latest_ok_only=latest_ok_only, exclude_ids=exclude_ids, title_any=title_any,
+            source_date_kind=source_date_kind, missing_field=missing_field, review_unknowns=review_unknowns,
+            source_id=source_id, first_seen_period=first_seen_period, latest_ok_only=latest_ok_only,
+            exclude_ids=exclude_ids, title_any=title_any,
             degree=degree, deadline_before=deadline_before, deadline_after=deadline_after, **source_filters,
         )
         meta["query"] = {
@@ -1619,11 +1623,12 @@ def compare_roles(jobs_conn, text_conn, companies, category=None, *, keyword=Non
                   source_state=None, observed_only=False, dedupe=False, degree=None, sort_by=None,
                   cities=None, exclude_cities=None, exclude_keywords=None, include_unknown_grad_year=False,
                   deadline_before=None, deadline_after=None, source_date_after=None, source_date_before=None,
-                  source_date_kind=None, missing_field=None, focus=None, title_any=None, exclude_ids=None, latest_ok_only=False, first_seen_period=None, source_id=None, review_unknowns=False) -> dict:
+                  source_date_kind=None, missing_field=None, focus=None, title_any=None, exclude_ids=None,
+                  latest_ok_only=False, first_seen_period=None, source_id=None, review_unknowns=False) -> dict:
     """每家公司取 per_company 个同类岗位（按职类、标题关键词和/或 JD 全文）及其 JD 原文。对比由调用方（agent）完成。
     空列表需结合 company_matches、company_filters 区分主体未收录、歧义和筛选后无结果。"""
     if not category and not keyword and not text and title_any is None:
-        raise ValueError("compare_roles needs category, keyword or text")
+        raise ValueError("compare_roles needs category, keyword, title_any or text")
     positive(per_company, "per_company")
     if not isinstance(companies, (list, tuple)) or not companies:
         raise ValueError("公司列表至少提供一家公司")
@@ -1640,7 +1645,9 @@ def compare_roles(jobs_conn, text_conn, companies, category=None, *, keyword=Non
                            cities=cities, exclude_cities=exclude_cities, exclude_keywords=exclude_keywords,
                            deadline_after=deadline_after, deadline_before=deadline_before,
                            source_date_after=source_date_after, source_date_before=source_date_before,
-                           source_date_kind=source_date_kind, missing_field=missing_field, review_unknowns=review_unknowns, source_id=source_id, first_seen_period=first_seen_period, latest_ok_only=latest_ok_only, exclude_ids=exclude_ids, title_any=title_any,
+                           source_date_kind=source_date_kind, missing_field=missing_field,
+                           review_unknowns=review_unknowns, source_id=source_id, first_seen_period=first_seen_period,
+                           latest_ok_only=latest_ok_only, exclude_ids=exclude_ids, title_any=title_any,
                            source_state=source_state, source_kind=source_kind, record_kind=record_kind,
                            observed_only=observed_only, include_unknown_grad_year=include_unknown_grad_year,
                            dedupe=dedupe, degree=degree, sort_by=sort_by, _with_text=True, _clock=clock, focus=focus)
