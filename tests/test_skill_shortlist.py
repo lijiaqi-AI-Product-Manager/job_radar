@@ -82,3 +82,30 @@ def test_title_union_bound_to_page(pool):
 def test_title_union_invalid_input_never_widens(pool, terms):
     with pytest.raises(ValueError, match="title_any"):
         q.search_jobs(pool[0], title_any=terms)
+
+
+def test_within_ids_matches_only_the_supplied_records_and_reports_absence(pool, capsys):
+    rows = ["s1:4", "s1:1", "gone:0", "s1:1"]
+    command = [item for job in rows for item in ["--within-id", job]]
+    out = parity([*command, "--city", "深圳"], dict(within_ids=rows, city="深圳"), capsys)
+    assert ids(out["results"]) == ["s1:1"]
+    assert out["query"]["within_ids"] == rows[:3]
+    assert out["shortlist"] == {"unique": 3, "missing_ids": ["gone:0"]}
+    assert out["filter_coverage"]["cities"]["total"] == 2
+
+
+def test_within_ids_applies_before_text_and_can_include_closed_records(pool):
+    j, x = pool
+    j.execute("UPDATE job SET closed_at=? WHERE id='s1:3'", (T(10),))
+    args = dict(within_ids=["s1:3", "s1:6"], text_conn=x, text="Python")
+    meta = {}
+    assert q.search_jobs(j, **args, meta=meta) == [] and meta["shortlist"]["missing_ids"] == []
+    assert ids(q.search_jobs(j, **args, include_closed=True)) == ["s1:3"]
+    q.search_jobs(j, meta=meta)
+    assert "shortlist" not in meta and "within_ids" not in meta["query"]
+
+
+@pytest.mark.parametrize("identity", ["s1:1", [], ["   "], ["a" * 4097], [1], ["a"] * 101])
+def test_within_ids_requires_an_explicit_nonempty_set(pool, identity):
+    with pytest.raises(ValueError, match="within_ids"):
+        q.search_jobs(pool[0], within_ids=identity)

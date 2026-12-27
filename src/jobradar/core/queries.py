@@ -535,6 +535,16 @@ def _company_sql(match: CompanyMatch) -> tuple[str, list]:
         return "0", []
     return "c.id IN (" + ",".join("?" * len(match.ids)) + ")", list(match.ids)
 
+def _id_scope(values, name):
+    if values is None:
+        return None
+    if not isinstance(values, (tuple, list)) or not 1 <= len(values) <= 100 or any(
+            not isinstance(i, str) or not i.strip() or len(i) > 4096 or re.search(r"[\x00-\x1f\x7f]", i)
+            for i in values):
+        raise ValueError(f"{name} 需要 1 至 100 个原始岗位 ID")
+    return list(dict.fromkeys(values))
+
+
 def _page_offset(after):
     if after is None:
         return 0
@@ -560,7 +570,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
                 exclude_categories=None, observed_only=False, degree=None, sort_by=None,
                 source_kind=None, record_kind=None, source_state=None, after=None,
                 source_date_after=None, source_date_before=None, source_date_kind=None,
-                missing_field=None, _with_text=False, _clock=None, title_any=None) -> list[dict]:
+                missing_field=None, _with_text=False, _clock=None, title_any=None, within_ids=None) -> list[dict]:
     """keyword 只匹配标题；text 为全文检索：空格分隔的每个词都须出现在标题或 JD 原文中（需要 text_conn）。
 
     meta 传入 dict 时写入 `company_match`（命中方式/候选），供 CLI/MCP 回显"这是猜的还是确定的"。
@@ -622,6 +632,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
     _date_parameter(deadline_after, "deadline_after")
     if deadline_before and deadline_after and deadline_before < deadline_after:
         raise ValueError("截止日范围起止颠倒")
+    within_ids = _id_scope(within_ids, "within_ids")
     if title_any is not None:
         title_any = _text_list(title_any, "title_any")
         if not 1 <= len(title_any) <= 16:
@@ -651,7 +662,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         # 调用方可复用同一个字典，上一轮筛选信息不能泄漏到下一轮。
         for key in ("company_match", "company_coverage", "category_match", "filter_coverage", "hints",
                     "excluded_company_matches", "text_match_semantics", "excluded_category_matches", "frontline_filter",
-                    "degree_filter", "sort_by", "source_filters", "review_only"):
+                    "degree_filter", "sort_by", "source_filters", "review_only", "shortlist"):
             meta.pop(key, None)
         if sort_by:
             meta["sort_by"] = sort_by
@@ -660,6 +671,13 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         # 快照可能早于今天：明示截止日一过就从当前岗位中隐藏，无需等该源再次成功抓取。
         # 这是查询过滤，不改 closed_at / miss_count，失败与拒收仍不能改变岗位状态。
         add("(j.apply_end IS NULL OR j.apply_end >= ?)", today)
+    if within_ids:
+        encoded_ids = json.dumps(within_ids)
+        add("j.id IN (SELECT value FROM json_each(?))", encoded_ids)
+        if meta is not None:
+            present = {r[0] for r in conn.execute(
+                "SELECT id FROM job WHERE id IN (SELECT value FROM json_each(?))", (encoded_ids,))}
+            meta["shortlist"] = {"unique": len(within_ids), "missing_ids": [i for i in within_ids if i not in present]}
     if source_filters:
         add(*_source_condition(source_filters))
         if meta is not None:
@@ -769,7 +787,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
     scoped = False
     from_sql = " FROM job j JOIN company c ON c.id = j.company_id"
     if (terms and os.environ.get("JOBRADAR_BUILD_SEARCH_INDEX") != "1"
-            and any((company, category, city, recruit_type, grad_year, keyword, title_any,
+            and any((within_ids, company, category, city, recruit_type, grad_year, keyword, title_any,
                      deadline_before, deadline_after, date_window, source_date_kind, missing_field, exclude_store, cities, exclude_cities,
                      exclude_keywords, exclude_companies, exclude_categories, observed_only, degree, source_filters))):
         # 只在集合足够小时使用主键读取；较大集合继续原路径，不截断匹配结果。
@@ -935,7 +953,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         # Retain the effective search criteria alongside the results, even for
         # zero matches. Only query fields belong here, never paths or DB handles.
         criteria = dict(
-            company=company, category=category, keyword=keyword, text=text, cities=wanted_cities,
+            within_ids=within_ids, company=company, category=category, keyword=keyword, text=text, cities=wanted_cities,
             exclude_cities=exclude_cities, exclude_companies=exclude_companies, exclude_keywords=exclude_keywords,
             exclude_categories=exclude_categories, recruit_type=recruit_type, grad_year=grad_year,
             source_date_after=source_date_after, source_date_before=source_date_before,

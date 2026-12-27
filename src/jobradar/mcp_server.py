@@ -106,8 +106,10 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
                 source_state: Literal["enabled", "disabled", "unknown"] | None = None,
                 after: str | None = None,
                 lang: Literal["zh", "en", "ja", "ko", "es", "fr", "de", "ru"] | None = None,
-                title_any: list[str] | None = None) -> dict:
+                title_any: list[str] | None = None,
+                within_ids: list[str] | None = None) -> dict:
     """搜索在招岗位。recruit_type: campus(校招)/intern(实习)/social(社招)；
+    within_ids 只在给定原始 ID 里再次搜索，最多100项；按新条件排序，shortlist.missing_ids 表示库中未找到。
     company 为公司名（支持「中核」这类简称映射）；匹配不上时返回空 + company_match 说明是
     「未收录」还是「命中多家」，不要据此推断该公司没在招。contains=True 才按子串匹配；
     默认dedupe=True折叠同公司、标题、城市、类型、届次、学历、部门、批次和截止日相同的记录（variants为原条数）；
@@ -154,7 +156,7 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
             rows = q.search_jobs(conn, company=company, category=category, city=city,
                                  recruit_type=recruit_type, grad_year=grad_year, keyword=keyword,
                                  text=text, text_conn=text_conn, include_closed=include_closed, observed_only=observed_only,
-                                 limit=min(limit, 200), after=after, contains=contains, meta=meta, degree=degree, sort_by=sort_by,
+                                 limit=min(limit, 200), after=after, within_ids=within_ids, contains=contains, meta=meta, degree=degree, sort_by=sort_by,
                                  source_date_after=source_date_after, source_date_before=source_date_before,
                                  source_date_kind=source_date_kind, missing_field=missing_field, title_any=title_any,
                                  source_kind=source_kind, record_kind=record_kind, source_state=source_state,
