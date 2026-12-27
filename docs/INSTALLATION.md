@@ -43,6 +43,20 @@ python -m pip install --upgrade --force-reinstall "jobsearchradar[mcp] @ https:/
 
 维护者可用 `scripts/check_installed_cli.py --python <目标环境的 Python>` 在临时样本上执行离线兼容检查。核对固定源码安装时另加 `--require-pinned-source`。发布流程见[发布配置](PUBLISHING.md)。
 
+## 4.1.0 安装核验
+
+2026-12-27 在 Windows、Python 3.12.16 上用 pip 26.3.1 关闭缓存，在三个独立环境中启用 MCP。以下三种路径均通过依赖检查和 34 项安装检查。安装后的 79 份运行文件及两份词表都与[发行标签](https://github.com/lijiaqi-AI-Product-Manager/job_radar/tree/v4.1.0)逐字节一致。
+
+| 安装路径 | 核对结果 |
+|---|---|
+| 从 PyPI 官方索引全新安装 | 发布初期首次未指定版本时取得 4.0.0。稍后在新环境用相同命令取得 4.1.0，wheel 摘要与[正式附件](PUBLISHING.md)一致 |
+| 从 GitHub 固定标签的源码 ZIP 安装 | 安装来源指向 `v4.1.0.zip`，通过固定来源检查 |
+| 从 PyPI 4.0.0 原位升级 | 沿用已有数据，按北京、字节跳动、实习和算法标题筛选。升级前后匹配总数均为 313，前 12 个有序岗位 ID、第二条正文摘要及 3 个招聘批次 ID 一致 |
+
+首次导入[本版快照](release-snapshot.json)后读取日历，客户端会将日历库的版本从 1 迁移到 2。核对迁移前后五张表，所有行的内容均一致。已打开过日历的 4.0.0 环境升级后执行 `jobradar update --no-index --mirror github`，同代快照的三个库均跳过下载，活动指针、同步记录和三库的 SHA-256 均未改变。
+
+另在两个独立环境中分别安装从正式发行页下载的 wheel 和源码包，各通过 34 项检查。用 wheel 从 GitHub 全新下载三个库，再逐组运行[独立 Skill](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/download/v4.1.0/jobradar-skill.zip)中的 16 组命令行与 MCP 示例，覆盖 9 个工具。忽略两次调用间的查询时间和相对时长差异后，结果、计数和筛选条件一致。另验证了错误时间范围会被拒绝，查无结果能正常返回空列表。
+
 ## 4.0.0 安装核验
 
 2026-12-26 在 Windows、Python 3.12.16 上用三个独立环境核对。三处安装的 79 份运行文件和两份词表均与发行标签逐字节一致。[查看正式文件摘要](PUBLISHING.md)
