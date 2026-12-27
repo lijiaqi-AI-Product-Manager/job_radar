@@ -134,3 +134,41 @@ def test_exclude_ids_is_exact_and_scoped_before_pagination(pool):
 def test_exclude_ids_never_treats_a_string_as_a_list(pool):
     with pytest.raises(ValueError, match="exclude_ids"):
         q.search_jobs(pool[0], exclude_ids="s1:1")
+
+
+@pytest.mark.parametrize("compare", [True, False])
+def test_latest_ok_rejects_latest_failure_even_when_last_observation_was_fresh(pool, capsys, compare):
+    j, _ = pool
+    ingest_run(j, "s1", [], ts=T(10), ok=False, error="ReadTimeout")
+    ingest_run(j, "s2", [make_job(7, title="开发", company="京东", source_id="s2")], ts=T(8))
+    j.commit()
+    assert len(q.search_jobs(j, observed_only=True)) == 7
+    out = parity(["--latest-ok-only", "--keyword", "开发"],
+                 dict(latest_ok_only=True, keyword="开发"), capsys, compare=compare)
+    assert out["query"]["observed_only"] and out["query"]["latest_ok_only"]
+    rows = out["results"]
+    assert ids(rows["腾讯"] + rows["京东"] if compare else rows) == ["s2:7"]
+
+
+def test_latest_ok_requires_last_attempt_order_by_id_within_same_second(pool):
+    j, _ = pool
+    assert ingest_run(j, "s1", [], ts=T(9)).status == "rejected"
+    before = j.total_changes
+    assert not q.search_jobs(j, latest_ok_only=True)
+    assert j.total_changes == before and len(q.search_jobs(j)) == 6
+    ingest_run(j, "s1", [make_job(i) for i in range(1, 7)], ts=T(9))
+    assert len(q.search_jobs(j, latest_ok_only=True)) == 6
+
+
+@pytest.mark.parametrize("stamp", [T(7, 23), T(10, 1)])
+def test_latest_ok_rejects_old_and_future_evidence(pool, stamp):
+    j, _ = pool
+    j.execute("UPDATE job SET last_seen=?", (stamp,))
+    j.execute("UPDATE source_run SET ts=?", (stamp,))
+    assert not q.search_jobs(j, latest_ok_only=True)
+
+
+@pytest.mark.parametrize("flags", [{"include_closed": True}, {"source_state": "disabled"}, {"latest_ok_only": 1}])
+def test_latest_ok_rejects_conflicts(pool, flags):
+    with pytest.raises(ValueError):
+        q.search_jobs(pool[0], **{"latest_ok_only": True, **flags})

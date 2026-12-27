@@ -570,7 +570,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
                 exclude_categories=None, observed_only=False, degree=None, sort_by=None,
                 source_kind=None, record_kind=None, source_state=None, after=None,
                 source_date_after=None, source_date_before=None, source_date_kind=None,
-                missing_field=None, _with_text=False, _clock=None, title_any=None, within_ids=None, exclude_ids=None) -> list[dict]:
+                missing_field=None, _with_text=False, _clock=None, title_any=None, within_ids=None, exclude_ids=None, latest_ok_only=False) -> list[dict]:
     """keyword 只匹配标题；text 为全文检索：空格分隔的每个词都须出现在标题或 JD 原文中（需要 text_conn）。
 
     meta 传入 dict 时写入 `company_match`（命中方式/候选），供 CLI/MCP 回显"这是猜的还是确定的"。
@@ -608,6 +608,9 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         raise ValueError("dedupe 必须为布尔值")
     if type(observed_only) is not bool:
         raise ValueError("observed_only 必须为布尔值")
+    if type(latest_ok_only) is not bool:
+        raise ValueError("latest_ok_only 必须为布尔值")
+    observed_only = observed_only or latest_ok_only
     if observed_only and include_closed:
         raise ValueError("observed_only 与 include_closed 不能同时使用")
     source_filters = {}
@@ -689,9 +692,15 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         from jobradar.source_catalog import catalog
 
         enabled = [sid for sid, info in catalog().items() if info.get("enabled") is True]
-        add("(j.source_id, j.last_seen) IN (SELECT source_id, MAX(ts) FROM source_run "
-            "WHERE status='ok' AND ts >= ? AND source_id IN (SELECT value FROM json_each(?)) "
-            "GROUP BY source_id HAVING MAX(ts) <= ?)", lookback_since(2, now=clock), json.dumps(enabled), clock)
+        if latest_ok_only:
+            add("(j.source_id, j.last_seen) IN (SELECT r.source_id, r.ts FROM json_each(?) ids "
+                "JOIN source_run r ON r.id=(SELECT id FROM source_run WHERE source_id=ids.value "
+                "ORDER BY ts DESC, id DESC LIMIT 1) WHERE r.status='ok' AND r.ts BETWEEN ? AND ?)",
+                json.dumps(enabled), lookback_since(2, now=clock), clock)
+        else:
+            add("(j.source_id, j.last_seen) IN (SELECT source_id, MAX(ts) FROM source_run "
+                "WHERE status='ok' AND ts >= ? AND source_id IN (SELECT value FROM json_each(?)) "
+                "GROUP BY source_id HAVING MAX(ts) <= ?)", lookback_since(2, now=clock), json.dumps(enabled), clock)
     frontline_mode = ("exclude" if exclude_store else "include" if include_frontline else
                       "auto_campus_intern" if recruit_type in {"campus", "intern"} else "off")
     frontline_clause = None
@@ -922,6 +931,8 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         if degree:
             hints.append("学历按已标注的最低要求初筛，未识别的学历不纳入；字段与正文冲突时需核实，"
                          "可移除学历条件对照查询，避免漏掉标注错误的岗位")
+        if latest_ok_only:
+            hints.append("进一步要求最近一次采集尝试成功，排除最近失败和保护性拒收的来源")
         if observed_only:
             hints.append("仅含过去48小时内启用来源最近一次成功采集中仍出现的岗位，投递前请核实招聘原文")
         if include_unknown_grad_year:
@@ -962,7 +973,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
             exclude_cities=exclude_cities, exclude_companies=exclude_companies, exclude_keywords=exclude_keywords,
             exclude_categories=exclude_categories, recruit_type=recruit_type, grad_year=grad_year,
             source_date_after=source_date_after, source_date_before=source_date_before,
-            source_date_kind=source_date_kind, missing_field=missing_field, exclude_ids=exclude_ids, title_any=title_any,
+            source_date_kind=source_date_kind, missing_field=missing_field, latest_ok_only=latest_ok_only, exclude_ids=exclude_ids, title_any=title_any,
             degree=degree, deadline_before=deadline_before, deadline_after=deadline_after, **source_filters,
         )
         meta["query"] = {
@@ -1483,7 +1494,7 @@ def compare_roles(jobs_conn, text_conn, companies, category=None, *, keyword=Non
                   source_state=None, observed_only=False, dedupe=False, degree=None, sort_by=None,
                   cities=None, exclude_cities=None, exclude_keywords=None, include_unknown_grad_year=False,
                   deadline_before=None, deadline_after=None, source_date_after=None, source_date_before=None,
-                  source_date_kind=None, missing_field=None, focus=None, title_any=None, exclude_ids=None) -> dict:
+                  source_date_kind=None, missing_field=None, focus=None, title_any=None, exclude_ids=None, latest_ok_only=False) -> dict:
     """每家公司取 per_company 个同类岗位（按职类、标题关键词和/或 JD 全文）及其 JD 原文。对比由调用方（agent）完成。
     空列表需结合 company_matches、company_filters 区分主体未收录、歧义和筛选后无结果。"""
     if not category and not keyword and not text and title_any is None:
@@ -1505,7 +1516,7 @@ def compare_roles(jobs_conn, text_conn, companies, category=None, *, keyword=Non
                            cities=cities, exclude_cities=exclude_cities, exclude_keywords=exclude_keywords,
                            deadline_after=deadline_after, deadline_before=deadline_before,
                            source_date_after=source_date_after, source_date_before=source_date_before,
-                           source_date_kind=source_date_kind, missing_field=missing_field, exclude_ids=exclude_ids, title_any=title_any,
+                           source_date_kind=source_date_kind, missing_field=missing_field, latest_ok_only=latest_ok_only, exclude_ids=exclude_ids, title_any=title_any,
                            source_state=source_state, source_kind=source_kind, record_kind=record_kind,
                            observed_only=observed_only, include_unknown_grad_year=include_unknown_grad_year,
                            dedupe=dedupe, degree=degree, sort_by=sort_by, _with_text=True, _clock=clock)
