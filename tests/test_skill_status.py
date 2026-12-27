@@ -114,3 +114,30 @@ def test_large_source_sets_have_a_bounded_number_of_queries(status):
     status.set_trace_callback(trace.append)
     q.status_report(status, now=T(9), last_status="failed", include_companies=True, verbose=True)
     assert len(trace) <= 7
+
+
+def test_catalog_scope_uses_current_catalog_and_does_not_assume_missing_ones_enabled(status, monkeypatch):
+    from jobradar import source_catalog
+
+    monkeypatch.setattr(source_catalog, "catalog", lambda: {
+        "shared": {"enabled": True}, "old": {"enabled": False}, "missing": {"enabled": True},
+    })
+    _, all_sources = q.status_report(status, now=T(9))
+    assert all_sources["by_source_state"] == {"enabled": 2, "disabled": 1, "unknown": 1}
+    rows, report = q.status_report(status, now=T(9), source_state="enabled", company="腾讯")
+    assert report["counts"]["open_jobs"] == 2 and report["scope"]["source_state"] == "enabled"
+    assert report["by_source_state"] == {"enabled": 1, "disabled": 0, "unknown": 0}
+    assert rows[0]["source_id"] == "shared" and rows[0]["source_state"] == "enabled"
+    rows, _ = q.status_report(status, now=T(9), source_state="unknown")
+    assert [r["source_id"] for r in rows] == ["recovered"]
+
+
+def test_catalog_scope_summary_matches_full_list_across_clients(status, capsys, monkeypatch):
+    mcp = pytest.importorskip("jobradar.mcp_server")
+    monkeypatch.setattr(mcp, "now_ts", lambda: T(9))
+    cli.main(["sources", "--summary", "--source-state", "unknown"])
+    local = json.loads(capsys.readouterr().out)
+    assert local == mcp.data_status(source_state="unknown")
+    assert local["counts"]["sources"] == local["by_source_state"]["unknown"] == 4
+    with pytest.raises(ValueError, match="source_state"):
+        q.status_report(status, now=T(9), source_state="none")

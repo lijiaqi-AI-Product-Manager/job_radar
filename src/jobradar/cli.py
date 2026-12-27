@@ -740,7 +740,7 @@ def cmd_sources(args):
         rows, meta = q.status_report(conn, now=now_ts(), verbose=not args.summary,
                                      company=args.company, last_status=args.last_status,
                                      source_id=args.source_id, problems_only=args.problems,
-                                     include_companies=args.include_companies)
+                                     include_companies=args.include_companies, source_state=args.source_state)
         _emit(args, envelope(conn, rows, **meta))
 
 
@@ -1151,6 +1151,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--company", help="按快照中与公司关联的记录核对来源，不推断公司归属")
     sp.add_argument("--source-id", help="按来源 ID 精确匹配")
     sp.add_argument("--last-status", choices=["ok", "failed", "rejected"], help="按来源最近一次尝试筛选")
+    sp.add_argument("--source-state", choices=q.SOURCE_FILTERS["source_state"], help="按当前安装包内来源目录筛选")
     sp.add_argument("--include-companies", action="store_true", help="每个来源附最多五家关联公司及省略数")
     sp.add_argument("--problems", action="store_true", help="只看上次未成功或已过期的源")
     sp.add_argument("--summary", action="store_true", help="计数与影响岗位最多的10个异常来源")

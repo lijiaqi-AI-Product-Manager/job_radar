@@ -1469,7 +1469,7 @@ def _source_error_kind(error):
 
 
 def status_report(conn, *, now, verbose=False, company=None, source_id=None, last_status=None,
-                  problems_only=False, include_companies=False):
+                  problems_only=False, include_companies=False, source_state=None):
     """Latest observation per source, optionally scoped to recorded company associations."""
     _company_parameter(company)
     if source_id is not None and (not isinstance(source_id, str) or not source_id.strip()):
@@ -1478,13 +1478,23 @@ def status_report(conn, *, now, verbose=False, company=None, source_id=None, las
         raise ValueError("last_status 请选择 ok、failed 或 rejected")
     if any(type(v) is not bool for v in (problems_only, include_companies, verbose)):
         raise ValueError("problems_only、include_companies 和 verbose 必须是布尔值")
-    scope = {"last_status": last_status, "company": company, "source_id": source_id,
+    from jobradar.source_catalog import catalog
+
+    states = SOURCE_FILTERS["source_state"]
+    if source_state is not None and source_state not in states:
+        raise ValueError("source_state 请选择 enabled、disabled 或 unknown")
+    sources = catalog()
+    scope = {"source_state": source_state, "last_status": last_status, "company": company, "source_id": source_id,
              "problems_only": problems_only, "association": "recorded_jobs"}
     rows = [{**row, "error": _source_error_kind(row.get("error"))}
             for row in data_status(conn, now=now)
             if (not source_id or source_id == row["source_id"])
             and (not last_status or row["last_status"] == last_status)
             and (not problems_only or row["stale"] or row["last_status"] != "ok")]
+    for row in rows:
+        row["source_state"] = _source_fields(sources.get(row["source_id"], {}))["source_state"]
+    if source_state:
+        rows = [row for row in rows if row["source_state"] == source_state]
     match = resolve_company(conn, company) if company else None
     if (include_companies or match is not None) and rows:
         clause, args = _company_sql(match) if match is not None else ("1", [])
@@ -1508,8 +1518,10 @@ def status_report(conn, *, now, verbose=False, company=None, source_id=None, las
             rows = [row for row in rows if row["source_id"] in totals]
             for row in rows:
                 row["open_jobs"] = totals[row["source_id"]]
-    scoped = bool(company or source_id or last_status or problems_only or include_companies)
+    scoped = bool(source_state or company or source_id or last_status or problems_only or include_companies)
     summary = data_status_summary(rows, limit=None if verbose else 10)
+    totals = Counter(row["source_state"] for row in rows)
+    summary["by_source_state"] = {state: totals[state] for state in states}
     if match is not None:
         summary["company_match"] = match.as_meta()
     if not scoped and not verbose:

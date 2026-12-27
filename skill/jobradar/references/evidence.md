@@ -27,6 +27,7 @@
 
 ## 哪些数据源最近抓取失败
 
+- `by_source_state` 区分全部匹配来源的启用、暂停和未知数量。`source_state_counts` 仅统计本页。只查启用来源传 `source_state=enabled`（CLI `--source-state enabled`）。目录来自当前软件包，来源运行取自快照，未观测来源不在此表，不能将它当作全量采集日志。
 - 用 `data_status(last_status="failed", include_companies=true)`，或 `jobradar sources --last-status failed --include-companies --summary`。这是快照中各来源最近一次尝试的状态。指定时间范围时再核对 `last_run`，不能当作某天运行的统计。已恢复的来源不列入本次失败。`rejected` 是未采纳结果，`stale` 检查距最近成功的时长，三者不可相加。
 - 按受影响的可见记录数优先展示。默认最多十个来源，`omitted_sources` 为其余数量。要列全来源可用 `verbose=true`，CLI 去掉 `--summary`。核对具体来源传完整 `source_id`，按企业查用 `company`。
 - 每个来源最多列五家关联公司，`omitted_companies` 为省略数。关联取自历史岗位，`records` 含已过期记录，`visible` 只排除已关闭和截止日已过的记录。共享来源要保留归属限制，空列表写“未找到关联公司”。无法据此判断企业目前是否招人。
