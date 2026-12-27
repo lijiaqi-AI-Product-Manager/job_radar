@@ -59,7 +59,8 @@
 
 只核对一两项时可以给 `get_job` 传 `focus` 数组。出勤用 `attendance`，实习时长用 `duration`，
 到岗用 `arrival`，办公方式用 `work_mode`，留用用 `conversion`，薪资用 `pay`。其他主题有
-`degree`、`major`、`language`、`experience`。跨学年、留学或实习资格分别用 `graduation` 查毕业时间范围、`enrollment` 查在读要求。用原句核对月份与身份，不补填 `grad_year`；没有明确毕业月份时也不能从届次反推。CLI 可重复传 `--focus`。
+`degree`、`major`、`language`、`experience`。跨学年、留学或实习资格分别用 `graduation` 查毕业时间范围、`enrollment` 查在读要求。用原句核对月份与身份，不补填 `grad_year`；没有明确毕业月份时也不能从届次反推。
+异地与跨境机会还可核实 `travel`（出差或外派）、`shifts`（排班）、`work_permit`（工作许可或签证支持）。一并核对频率、适用地区和否定词。仅说明雇主写明的条件，不能据此判断法律身份。CLI 可重复传 `--focus`。
 `passages` 给出原字段、原句和从 0 开始的左闭右开字符区间。每个主题最多三段，片段可能仅为检索线索。
 当 `clipped` 为真、`more_for` 或 `unmatched_topics` 列出所问主题、限定词可能跨段或条款冲突时，
 去掉 `focus` 读完整职责和要求。`has_text=false` 表示没有可读正文。未命中时不可推断该项没有限制。

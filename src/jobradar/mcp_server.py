@@ -186,7 +186,8 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
 @server.tool()
 def get_job(job_id: str | None = None, also: list[str] | None = None, previous_as_of: str | None = None,
             focus: list[Literal["attendance", "duration", "work_mode", "conversion", "arrival", "pay",
-                                "experience", "degree", "major", "language", "graduation", "enrollment"]] | None = None,
+                                "experience", "degree", "major", "language", "graduation", "enrollment",
+                                "travel", "shifts", "work_permit"]] | None = None,
             url: str | None = None) -> dict:
     """按上一轮实际展示的 id 读取详情，含已下架岗位和可用 JD 原文。不要按新排序复查旧序号。
     只有公开链接时可单独传 url，仅匹配本地记录，不联网。url_match.match 为 ambiguous 或 listing 时，

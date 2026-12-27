@@ -1487,6 +1487,10 @@ def compare_roles(jobs_conn, text_conn, companies, category=None, *, keyword=Non
 # These are passage locators, not eligibility tests. Keep qualifiers and negations
 # together. Do not assign structured fields from these free-text matches.
 _TOPIC_PATTERNS = {
+    "travel": r"出差|外派|驻场|驻外|驻点|\b(?:business trips?|travel required|willingness to travel)\b",
+    "shifts": r"排班|倒班|轮班|轮休|夜班|白班|晚班|早班|单休|双休|大小周|\b(?:rotating shifts?|night shifts?|shift work)\b",
+    "work_permit": r"工作许可|工作签证|签证支持|合法工作|就业许可|\b(?:visa sponsorship|work permits?|"
+                   r"work authori[sz]ation|authori[sz]ed to work|right to work)\b",
     "graduation": r"毕业(?:时间|日期|年份|年度|生|于|不限)|(?:年|月|日|前|后|预计)\s*毕业|(?:应|\d{2})\s*届|"
                   r"\b(?:graduation|graduating|graduates?)\b",
     "enrollment": r"在读|在校(?:生|学生|身份|期间|证明)|学籍|返校|\b(?:enrolled|enrol+ment|return to school)\b",

@@ -52,3 +52,23 @@ def test_student_focus_cli_and_mcp(tmp_path, monkeypatch, capsys):
         "job_id": item, "focus": ["graduation", "enrollment"]}))
     assert not packet.is_error and json.loads(packet.content[0].text)["results"] == local["results"]
     assert local["results"][0]["passages"][0]["topics"] == ["graduation", "enrollment"]
+
+
+@pytest.mark.parametrize(("topic", "line", "expected"), [
+    ("travel", "需接受不定期出差，预计占30%。", True),
+    ("travel", "不安排外派。", True),
+    ("travel", "No travel required.", True),
+    ("travel", "负责开发旅游产品。", False),
+    ("shifts", "无夜班，周末轮休。", True),
+    ("shifts", "Willing to work rotating shifts.", True),
+    ("shifts", "管理夜间活动。", False),
+    ("work_permit", "需已有本地工作许可。", True),
+    ("work_permit", "We cannot offer visa sponsorship.", True),
+    ("work_permit", "熟悉工作流程。", False),
+])
+def test_mobility_topics_preserve_limits(jobs_db, text_db, topic, line, expected):
+    item = role(jobs_db, text_db, "外地岗位。" + line)
+    row, = q.get_jobs(jobs_db, text_db, [item], focus=[topic])
+    assert [r["text"] for r in row["passages"]] == ([line] if expected else [])
+    assert row["unmatched_topics"] == ([] if expected else [topic])
+    assert "eligible" not in row
