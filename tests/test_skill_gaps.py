@@ -111,3 +111,49 @@ def test_review_only_marker_survives_cli_mcp_and_company_counts(sample, compare,
         if compare:
             assert out["no_matching_jobs"] == ["京东"] and not out["missing_companies"]
             assert out["company_filters"]["腾讯"]["review_only"] is True
+
+
+@pytest.mark.parametrize("compare", [True, False])
+def test_review_unknowns_is_disjoint_from_strict_and_does_not_allow_known_mismatch(sample, capsys, compare):
+    jobs, _ = sample
+    jobs.execute("UPDATE job SET cities='[]' WHERE id IN ('s1:0','s1:1')")
+    jobs.commit()
+    mcp = pytest.importorskip("jobradar.mcp_server")
+    opts = dict(keyword="开发", city="深圳", degree="本科", grad_year=2027, deadline_before="2026-10-15")
+    assert [r["id"] for r in q.search_jobs(jobs, **opts)] == ["s1:3"]
+    cli.main([*(["compare", "腾讯", "京东"] if compare else ["search"]), "--keyword", "开发",
+              "--city", "深圳", "--degree", "本科", "--grad-year", "2027", "--deadline-before", "2026-10-15",
+              "--review-unknowns"])
+    local = json.loads(capsys.readouterr().out)
+    remote = (mcp.compare_roles(["腾讯", "京东"], **opts, review_unknowns=True) if compare
+              else mcp.search_jobs(**opts, review_unknowns=True))
+    assert local["results"] == remote["results"]
+    for out in (remote, local):
+        assert out["review_only"] is True and out["query"]["review_unknowns"] is True
+        rows = out["results"]["腾讯"] if compare else out["results"]
+        assert {r["id"] for r in rows} == {"s1:0", "s1:2", "s1:4", "s1:6"}
+        first = next(r for r in rows if r["id"] == "s1:0")
+        assert set(first["review_fields"]) == {"city", "degree", "grad_year"}
+        assert first["degree_match"] == first["grad_year_match"] == "unknown"
+        assert all(r["review_fields"] for r in rows)
+        if compare:
+            assert not out["results"]["京东"] and out["company_filters"]["腾讯"]["review_only"]
+
+
+def test_review_unknowns_respects_known_bounds_before_paging_and_fulltext(sample):
+    jobs, text = sample
+    opts = dict(text_conn=text, review_unknowns=True, degree="本科", grad_year=2027, text="项目")
+    meta = {}
+    first = q.search_jobs(jobs, **opts, meta=meta, limit=1)
+    assert meta["total"] == 2 and "filter_coverage" not in meta
+    assert len(first + q.search_jobs(jobs, **opts, after=meta["next_page"])) == 2
+    assert [r["id"] for r in q.search_jobs(jobs, **opts, deadline_after="2026-10-13")] == ["s1:6"]
+    q.search_jobs(jobs, meta=meta)
+    assert "review_only" not in meta
+
+
+@pytest.mark.parametrize("options", [{}, {"city": "深圳", "missing_field": "degree"},
+                                    {"grad_year": 2027, "include_unknown_grad_year": True}])
+def test_review_unknowns_rejects_unspecified_or_overlapping_scopes(sample, options):
+    with pytest.raises(ValueError, match="review_unknowns"):
+        q.search_jobs(sample[0], review_unknowns=True, **options)
