@@ -72,3 +72,26 @@ def test_mobility_topics_preserve_limits(jobs_db, text_db, topic, line, expected
     assert [r["text"] for r in row["passages"]] == ([line] if expected else [])
     assert row["unmatched_topics"] == ([] if expected else [topic])
     assert "eligible" not in row
+
+
+@pytest.mark.parametrize(("topic", "phrase"), [
+    ("materials", "请附上作品集链接。"),
+    ("materials", "无需提交成绩单、推荐信。"),
+    ("materials", "Attach portfolio and transcripts if available."),
+    ("application_window", "投递截止时间为6月2日18:00。"),
+    ("application_window", "网申时间待定。"),
+    ("application_window", "Application deadline is Friday."),
+])
+def test_materials_and_application_dates_are_clues_only(jobs_db, text_db, topic, phrase):
+    item = role(jobs_db, text_db, "业务截止日期。面试时间。" + phrase)
+    row, = q.get_jobs(jobs_db, text_db, [item], focus=[topic])
+    assert [p["text"] for p in row["passages"]] == [phrase]
+    assert row["apply_end"] is None
+
+
+def test_materials_across_fields_do_not_replace_each_other(jobs_db, text_db):
+    job = make_job(requirements="需提交成绩单。", description="无需提交作品集。")
+    ingest_run(jobs_db, "s1", [job], ts=T(8))
+    upsert_texts(text_db, [job], ts=T(8))
+    row, = q.get_jobs(jobs_db, text_db, [job.id], focus=["materials"])
+    assert [r["field"] for r in row["passages"]] == ["requirements", "description"]
