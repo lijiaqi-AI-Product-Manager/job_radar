@@ -1,8 +1,8 @@
-# Job Radar Skill · 4.0.0
+# Job Radar Skill · 4.1.0
 
 희망 도시, 직무, 꼭 필요한 조건을 말해 주세요. Job Radar는 내 기기에서 중국 신입·인턴·경력 채용과 지원 일정을 검색하고 원문 링크를 제공합니다.
 
-**[스킬 다운로드 · jobradar-skill.zip](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/download/v4.0.0/jobradar-skill.zip)** · [설치 안내](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/SKILL-GUIDE.md) · [대화 예시](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/examples.md)
+**[스킬 다운로드 · jobradar-skill.zip](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/download/v4.1.0/jobradar-skill.zip)** · [설치 안내](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/SKILL-GUIDE.md) · [대화 예시](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/examples.md)
 
 <p align="center">
   <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/latest"><img src="https://img.shields.io/github/v/release/lijiaqi-AI-Product-Manager/job_radar?cacheSeconds=300&color=58bfa5" alt="Latest release"></a>
@@ -35,6 +35,10 @@
 > 최근 이틀 동안 확인된 공고만 남겨줘. 두 번째 공고의 전공 요건을 원문과 링크로 보여줘.
 
 앞서 보여 준 공고의 ID로 다시 확인합니다. 명시되지 않은 조건은 미확인으로 남기고, 마감일이 명시된 공고는 베이징 시간으로 그날이 지나면 기본 검색에서 제외합니다.
+
+> 방금 보여 준 공고만 마감일 순으로 정리해 줘. 학력이나 근무지가 적혀 있지 않은 공고도 따로 찾아 줘.
+
+[후보 추리기와 누락 항목 확인](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/candidate-workflow.md) · `within_ids` · `review_unknowns`
 
 ## 후보 비교하기
 
@@ -117,13 +121,13 @@ jobradar compare 药明康德 正大天晴 --type campus --keyword 研发 --per-
 
 | 기준 시각 | 전체 공고 기록 | 기본 표시 | 본문 보유율 | 일정 | 직접 정리한 일정 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `2026-12-26T03:52:11Z` | 384,245 | 301,143 | 97.4% | 5,606 | 2,081 |
+| `2026-12-27T02:12:06Z` | 384,318 | 300,212 | 97.4% | 5,593 | 2,081 |
 
 | 활성 출처 | 등록 회사 | 어댑터 | 대상 기업 중 등록 비율 | 공식 / 취합 |
 | :--- | :--- | :--- | :--- | :--- |
 | 2,202 | 2,168 | 27 | 916 / 1,655 · 55.35% | 597 / 319 |
 
-기본 표시 건수는 베이징 시간으로 2026-12-26 기준입니다. 등록된 회사가 모두 채용 중인 것은 아닙니다. 매일 수집하지만 출처마다 갱신 시각이 다릅니다. 수집 실패 시 기존 기록을 보존하므로 다시 확인되지 않은 공고는 원문을 확인하세요.
+기본 표시 건수는 베이징 시간으로 2026-12-27 기준입니다. 등록된 회사가 모두 채용 중인 것은 아닙니다. 매일 수집하지만 출처마다 갱신 시각이 다릅니다. 수집 실패 시 기존 기록을 보존하므로 다시 확인되지 않은 공고는 원문을 확인하세요.
 
 [최신 데이터](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest) · [집계 방식](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/COVERAGE.md) · [배포 경로](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/DISTRIBUTION.md) · `jobradar stats`
 

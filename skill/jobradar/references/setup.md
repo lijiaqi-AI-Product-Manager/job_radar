@@ -22,6 +22,8 @@ jobradar update
 jobradar doctor
 ```
 
+本版完整参数需 4.1.0 或更高版本。可检查 `search --title-any`、`search --within-id`、`compare --focus` 和 `sources --source-state`。旧版可按用户原条件分别检索多个标题，再按 ID 去重并标明统计限制；无法等价复现的筛选要说明限制。
+
 版本 4.0.0 起支持来源筛选、自然周变化查询和按主题核实原文。在将要使用的环境确认 `search --source-kind`、`show --focus`、`diff --period` 或相应 MCP 参数存在。如果终端已升级但服务仍缺参数，核对客户端实际运行的程序路径并重启该连接。
 
 首次更新下载岗位、JD 正文和日历三库，体积随快照变化，检查足够的下载和解压空间。默认使用 GitHub；镜像当前状态见[安装渠道](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/DISTRIBUTION.md)。已有有效数据时，下载失败保留旧快照，但需说明旧数据时间。

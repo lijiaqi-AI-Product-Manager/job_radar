@@ -1,8 +1,8 @@
-# Job Radar Skill · 4.0.0
+# Job Radar Skill · 4.1.0
 
 Tell your assistant where you want to work and what matters to you. Job Radar searches graduate roles, internships, experienced hires and recruitment calendars locally, with links back to the original listings.
 
-**[Download the skill · jobradar-skill.zip](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/download/v4.0.0/jobradar-skill.zip)** · [Setup guide](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/SKILL-GUIDE.md) · [Conversation examples](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/examples.md)
+**[Download the skill · jobradar-skill.zip](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/download/v4.1.0/jobradar-skill.zip)** · [Setup guide](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/SKILL-GUIDE.md) · [Conversation examples](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/examples.md)
 
 <p align="center">
   <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/latest"><img src="https://img.shields.io/github/v/release/lijiaqi-AI-Product-Manager/job_radar?cacheSeconds=300&color=58bfa5" alt="Latest release"></a>
@@ -35,6 +35,10 @@ If asked for a file, download **jobradar-skill.zip** from the [latest release](h
 > Keep only jobs seen in the last two days. What major does the second one require? Show me the wording and the link.
 
 Your assistant can follow up by listing ID. Missing details stay unconfirmed. Jobs with a stated closing date leave default results after that day in Beijing time.
+
+> Sort only the jobs you just showed me by deadline. Separately list jobs with missing degree or location information.
+
+[Refine the shortlist and check gaps](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/candidate-workflow.md) · `within_ids` · `review_unknowns`
 
 ## Read the shortlist
 
@@ -117,13 +121,13 @@ jobradar compare 药明康德 正大天晴 --type campus --keyword 研发 --per-
 
 | Snapshot | All job records | Visible by default | Visible records with descriptions | Calendar entries | Manually curated |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `2026-12-26T03:52:11Z` | 384,245 | 301,143 | 97.4% | 5,606 | 2,081 |
+| `2026-12-27T02:12:06Z` | 384,318 | 300,212 | 97.4% | 5,593 | 2,081 |
 
 | Enabled sources | Configured companies | Adapters | Fixed target coverage | Official / aggregator |
 | :--- | :--- | :--- | :--- | :--- |
 | 2,202 | 2,168 | 27 | 916 / 1,655 · 55.35% | 597 / 319 |
 
-Visibility is calculated for 2026-12-26 in Beijing time. Configured employers may have no current openings. Collection runs daily, but individual sources refresh at different times. Earlier records survive failed checks. Verify listings missing from the latest successful check at the source.
+Visibility is calculated for 2026-12-27 in Beijing time. Configured employers may have no current openings. Collection runs daily, but individual sources refresh at different times. Earlier records survive failed checks. Verify listings missing from the latest successful check at the source.
 
 [Latest data](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest) · [Methodology](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/COVERAGE.md) · [Distribution](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/DISTRIBUTION.md) · `jobradar stats`
 

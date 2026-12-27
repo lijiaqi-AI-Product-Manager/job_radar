@@ -1,15 +1,15 @@
 {
-  "generation": "298d51fe2407d45cf88b",
-  "manifest_sha256": "616689512526e712719e1813b764cf0ae69f7566951c37623dca193a392a1b5d",
+  "generation": "f17625b5f57a6d152edb",
+  "manifest_sha256": "2a6f15ee2e55df461265cf265c5023cd4c1041c98bbc32fe1c51f425524ef37b",
   "previous": {
-    "generation": "225f9393d23a8a039f55",
-    "manifest_sha256": "c533153cfcae841ea39b8b0a55077be4fd0904736f1bc9cdb516676011ad90b9"
+    "generation": "298d51fe2407d45cf88b",
+    "manifest_sha256": "616689512526e712719e1813b764cf0ae69f7566951c37623dca193a392a1b5d"
   },
-  "data_as_of": "2026-12-26T03:52:11Z",
-  "count_as_of": "2026-12-26",
-  "total_jobs": 384245,
-  "visible_jobs": 301143,
-  "calendar_entries": 5606,
+  "data_as_of": "2026-12-27T02:12:06Z",
+  "count_as_of": "2026-12-27",
+  "total_jobs": 384318,
+  "visible_jobs": 300212,
+  "calendar_entries": 5593,
   "calendar_manual": 2081,
-  "preservation_sha256": "533e00fce2174519fe48d683bc9e8a0107365ceae35bd7dfa5ae538eb34987b4"
+  "preservation_sha256": "ba2fd28ab60626783c4e250e690313f6aeec59a16bea45dd6e782083bf242768"
 }

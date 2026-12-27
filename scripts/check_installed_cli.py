@@ -79,14 +79,33 @@ async def probe():
             tools = await session.list_tools()
             detail = await session.call_tool("get_job", {"job_id": "smoke:2", "also": ["missing:3", "smoke:1"],
                                                         "focus": ["degree"]})
+            shortlist = await session.call_tool("search_jobs", {
+                "title_any": ["离线", "校招"], "within_ids": ["smoke:1", "smoke:2"],
+                "exclude_ids": ["smoke:2"], "focus": ["degree", "graduation"],
+                "source_id": "smoke", "limit": 2,
+            })
+            if shortlist.is_error:
+                raise RuntimeError("MCP scoped evidence failed")
             bad = await session.call_tool("recent_changes", {"days": 7, "period": "today"})
             if detail.is_error:
                 raise RuntimeError("MCP detail lookup failed")
             print(json.dumps({"version": init.server_info.version, "tools": sorted(t.name for t in tools.tools),
+                              "shortlist": json.loads(shortlist.content[0].text),
                               "detail": json.loads(detail.content[0].text), "invalid_rejected": bad.is_error}))
 
 asyncio.run(probe())
 '''
+
+
+def same_shortlist(left, right):
+    """Compare decisions and source evidence, not the wall time of two processes."""
+    def content(result):
+        query = {k: v for k, v in result["query"].items() if k not in {"query_at", "as_of_date"}}
+        records = [{k: r[k] for k in ("id", "source_id", "passages", "unmatched_topics", "text_observed_at")}
+                   for r in result["results"]]
+        return result["total"], result["data_as_of"], query, records
+
+    return content(left) == content(right)
 
 
 def main():
@@ -190,6 +209,24 @@ def main():
         window = query("diff", "--period", "this-week", "--by", "company", "--type", "campus")
         check("change-window", window["window"]["timezone"] == "Asia/Shanghai"
               and window["window"]["period"] == "this_week")
+        shortlist = query("search", "--title-any", "离线", "--title-any", "校招", "--within-id", "smoke:1",
+                          "--within-id", "smoke:2", "--exclude-id", "smoke:2", "--source-id", "smoke",
+                          "--focus", "degree", "--focus", "graduation", "--limit", "2")
+        check("shortlist-ids", [r["id"] for r in shortlist["results"]] == ["smoke:1"])
+        chosen = shortlist["results"][0]
+        check("shortlist-evidence", chosen["passages"] == [passage] and chosen["unmatched_topics"] == ["graduation"])
+        check("shortlist-clock", chosen["text_state"] == "fresh" and chosen["deadline_state"] == "upcoming")
+        grouped = query("search", "--variant-of", "smoke:1", "--no-dedupe")
+        check("group-key-includes-deadline", grouped["total"] == 1 and grouped["variant_reference_found"])
+        partial = query("search", "--company", "中核", "--degree", "本科", "--deadline-before", info["deadline"],
+                        "--review-unknowns")
+        check("joint-gaps", partial["review_only"] and {r["id"]: sorted(r["review_fields"]) for r in partial["results"]}
+              == {"smoke:1": ["degree"], "smoke:2": ["deadline", "degree"]})
+        check("latest-success-only", query("search", "--source-id", "smoke", "--latest-ok-only")["total"] == 0)
+        health = query("sources", "--source-state", "unknown", "--source-id", "smoke", "--summary")
+        check("status-scope", health["by_source_state"]["unknown"] == 1 and health["counts"]["open_jobs"] == 2)
+        focus = query("compare", "中核", "--title-any", "校招", "--focus", "degree")
+        check("comparison-focus", any(r["passages"] == [passage] for r in focus["results"]["中核"]))
         run([mcp, "--help"])
         handshake = json.loads(run([python, "-I", "-c", MCP_CLIENT, mcp]))
         check("mcp-stdio-fresh-wheel", handshake["version"] == info["version"] and handshake["tools"] == [
@@ -199,6 +236,7 @@ def main():
               for key in ("data_as_of", "request_slots", "missing_job_ids"))
               and [r["id"] for r in handshake["detail"]["results"]] == ["smoke:2", "smoke:1"]
               and handshake["detail"]["results"][1]["passages"] == [passage])
+        check("mcp-ordered-shortlist", same_shortlist(shortlist, handshake["shortlist"]))
         check("mcp-invalid-window", handshake["invalid_rejected"])
         print(json.dumps({"version": info["version"], "direct_url": info["direct_url"],
                           "checks_passed": len(checks), "checks": checks, "mcp_help": "passed"},

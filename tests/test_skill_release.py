@@ -56,3 +56,11 @@ def test_skill_paths_are_linked_to_the_current_installation_target():
     for path in ("GETTING-STARTED.md", "CANDIDATE-SEARCH.md", "INSTALLATION.md", "SKILL-GUIDE.md"):
         text = (ROOT / "docs" / path).read_text(encoding="utf-8")
         assert "--format html" not in text and "导出网页" not in text and "离线网页" not in text
+
+
+@pytest.mark.parametrize("path", READMES, ids=lambda p: p.name)
+def test_scoped_shortlist_example_is_accessible_from_every_edition(path):
+    text = path.read_text(encoding="utf-8").split("<!-- project-growth:start -->")[0]
+    assert f"Job Radar Skill · {__version__}" in text
+    assert "within_ids" in text and "review_unknowns" in text
+    assert "/skill/jobradar/references/candidate-workflow.md" in text

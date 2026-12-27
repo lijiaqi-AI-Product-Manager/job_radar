@@ -1,8 +1,8 @@
-# Job Radar Skill · 4.0.0
+# Job Radar Skill · 4.1.0
 
 Indiquez à votre assistant vos villes, votre métier et vos contraintes. Job Radar consulte sur votre appareil les offres pour jeunes diplômés, les stages, les postes expérimentés et les calendriers de recrutement. Chaque piste renvoie à sa source.
 
-**[Télécharger la compétence · jobradar-skill.zip](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/download/v4.0.0/jobradar-skill.zip)** · [Guide d’installation](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/SKILL-GUIDE.md) · [Exemples de dialogue](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/examples.md)
+**[Télécharger la compétence · jobradar-skill.zip](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/download/v4.1.0/jobradar-skill.zip)** · [Guide d’installation](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/SKILL-GUIDE.md) · [Exemples de dialogue](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/examples.md)
 
 <p align="center">
   <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/latest"><img src="https://img.shields.io/github/v/release/lijiaqi-AI-Product-Manager/job_radar?cacheSeconds=300&color=58bfa5" alt="Latest release"></a>
@@ -35,6 +35,10 @@ Si un fichier est demandé, téléchargez **jobradar-skill.zip** depuis la [dern
 > Garde uniquement les annonces vues à la source ces deux derniers jours. Quelle spécialité exige la deuxième ? Cite le passage et donne le lien.
 
 L’assistant retrouve la deuxième annonce grâce à son identifiant. Les détails manquants restent à vérifier. Les offres dont la date limite est connue quittent les résultats par défaut à la fin de cette journée, heure de Pékin.
+
+> Classe uniquement les offres déjà présentées par date limite. Cherche à part celles qui ne précisent pas le diplôme ou la ville.
+
+[Affiner la sélection et vérifier les informations manquantes](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/candidate-workflow.md) · `within_ids` · `review_unknowns`
 
 ## Comparer les offres
 
@@ -117,13 +121,13 @@ jobradar compare 药明康德 正大天晴 --type campus --keyword 研发 --per-
 
 | Date des données | Total des fiches | Visibles par défaut | Fiches visibles avec description | Entrées du calendrier | Saisies manuelles |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `2026-12-26T03:52:11Z` | 384,245 | 301,143 | 97.4% | 5,606 | 2,081 |
+| `2026-12-27T02:12:06Z` | 384,318 | 300,212 | 97.4% | 5,593 | 2,081 |
 
 | Sources actives | Entreprises configurées | Adaptateurs | Couverture du groupe cible | Officielles / agrégateurs |
 | :--- | :--- | :--- | :--- | :--- |
 | 2,202 | 2,168 | 27 | 916 / 1,655 · 55.35% | 597 / 319 |
 
-Le décompte des fiches visibles correspond au 2026-12-26, heure de Pékin. Une entreprise référencée peut ne pas recruter. La collecte est quotidienne, mais chaque source a son propre rythme. Les données antérieures sont conservées en cas d’échec. Vérifiez à la source les annonces qui n’ont pas été revues récemment.
+Le décompte des fiches visibles correspond au 2026-12-27, heure de Pékin. Une entreprise référencée peut ne pas recruter. La collecte est quotidienne, mais chaque source a son propre rythme. Les données antérieures sont conservées en cas d’échec. Vérifiez à la source les annonces qui n’ont pas été revues récemment.
 
 [Dernières données](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest) · [Méthode](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/COVERAGE.md) · [Distribution](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/DISTRIBUTION.md) · `jobradar stats`
 

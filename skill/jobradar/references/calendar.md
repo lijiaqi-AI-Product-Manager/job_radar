@@ -52,6 +52,7 @@ CLI 的同名选项用连字符，例如 `--source-date-kind published --sort-by
 
 ## 时间窗口
 
+- “本周新收录且仍可见的上海实习”直接用 `search_jobs(first_seen_period="this_week", city="上海", recruit_type="intern")`。本地使用 `--first-seen-period this-week`。按 `first_seen_window` 核实北京时间范围，可叠加城市、截止日与公司。公司对比也支持。此处只看首次发现，重开另用 `recent_changes`，雇主标注的日期另查 `source_date_kind`。
 - `period` 可选 `today`、`yesterday`、`this_week`、`last_week`、`this_month`、`last_month`。周一零点起算，当前周期只算到查询时刻。CLI 用连字符，例如 `--period this-week`。
 - 最近七天用滚动 `days=7`。指定日期用 `start_date` 与 `end_date`，含两端。三种方式互斥。说明实际的 `window` 和数据截至时间，快照晚于事件不代表原文有更新。
 - `first_seen` 只说明首次观测。`last_seen` 只说明最近观测。追问“企业什么时候发布”须有企业发布日期或明确原文。找不到则说缺少发布日期，不能用观测时间代替。

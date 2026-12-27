@@ -1,8 +1,8 @@
-# Job Radar Skill · 4.0.0
+# Job Radar Skill · 4.1.0
 
 Сообщите помощнику желаемый город, профессию и важные условия. Job Radar ищет на вашем устройстве вакансии для выпускников и опытных специалистов, стажировки и сроки подачи заявок. У каждой записи есть ссылка на источник.
 
-**[Скачать навык · jobradar-skill.zip](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/download/v4.0.0/jobradar-skill.zip)** · [Настройка](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/SKILL-GUIDE.md) · [Примеры диалогов](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/examples.md)
+**[Скачать навык · jobradar-skill.zip](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/download/v4.1.0/jobradar-skill.zip)** · [Настройка](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/SKILL-GUIDE.md) · [Примеры диалогов](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/examples.md)
 
 <p align="center">
   <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/latest"><img src="https://img.shields.io/github/v/release/lijiaqi-AI-Product-Manager/job_radar?cacheSeconds=300&color=58bfa5" alt="Latest release"></a>
@@ -35,6 +35,10 @@
 > Оставь только объявления, которые были видны в источнике за последние два дня. Какую специальность требует второй работодатель? Приведи цитату и ссылку.
 
 Помощник находит нужное объявление по идентификатору. Если сведений нет, вопрос остаётся открытым. После окончания указанного дня по пекинскому времени вакансии с известным сроком исчезают из обычной выдачи.
+
+> Отсортируй только что показанные вакансии по сроку подачи заявки. Отдельно найди вакансии, где не указан город или уровень образования.
+
+[Уточнить подборку и проверить пропуски](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/candidate-workflow.md) · `within_ids` · `review_unknowns`
 
 ## Как сравнить вакансии
 
@@ -117,13 +121,13 @@ jobradar compare 药明康德 正大天晴 --type campus --keyword 研发 --per-
 
 | Дата данных | Всего записей | Видны по умолчанию | С описанием среди видимых | Записи календаря | Добавлены вручную |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `2026-12-26T03:52:11Z` | 384,245 | 301,143 | 97.4% | 5,606 | 2,081 |
+| `2026-12-27T02:12:06Z` | 384,318 | 300,212 | 97.4% | 5,593 | 2,081 |
 
 | Активные источники | Компании | Адаптеры | Охват целевого списка | Официальные / агрегаторы |
 | :--- | :--- | :--- | :--- | :--- |
 | 2,202 | 2,168 | 27 | 916 / 1,655 · 55.35% | 597 / 319 |
 
-Число видимых записей рассчитано на 2026-12-26 по пекинскому времени. У компании в списке может не быть открытых вакансий. Сбор идёт ежедневно, время обновления источников различается. При сбоях история сохраняется. Проверьте объявления без свежего подтверждения у работодателя.
+Число видимых записей рассчитано на 2026-12-27 по пекинскому времени. У компании в списке может не быть открытых вакансий. Сбор идёт ежедневно, время обновления источников различается. При сбоях история сохраняется. Проверьте объявления без свежего подтверждения у работодателя.
 
 [Свежие данные](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest) · [Методика](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/COVERAGE.md) · [Каналы загрузки](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/DISTRIBUTION.md) · `jobradar stats`
 

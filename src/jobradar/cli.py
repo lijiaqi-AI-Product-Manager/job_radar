@@ -654,9 +654,13 @@ def cmd_search(args):
                              text=args.text, text_conn=text, include_closed=args.include_closed,
                              source_date_after=args.source_date_after, source_date_before=args.source_date_before,
                              source_date_kind=args.source_date_kind, missing_field=args.missing_field,
+                             review_unknowns=args.review_unknowns, source_id=args.source_id,
+                             first_seen_period=args.first_seen_period, latest_ok_only=args.latest_ok_only,
+                             exclude_ids=args.exclude_id, title_any=args.title_any,
                              observed_only=args.observed_only, degree=args.degree, sort_by=args.sort_by,
                              source_kind=args.source_kind, record_kind=args.record_kind, source_state=args.source_state,
-                             limit=args.limit, after=args.after, contains=args.contains, meta=meta,
+                             limit=args.limit, after=args.after, within_ids=args.within_id,
+                             variant_of=args.variant_of, focus=args.focus, contains=args.contains, meta=meta,
                              dedupe=args.dedupe, exclude_store=args.exclude_store,
                              include_frontline=args.include_frontline, exclude_categories=args.exclude_category,
                              deadline_before=getattr(args, "deadline_before", None),
@@ -708,16 +712,19 @@ def cmd_compare(args):
     with _open("jobs") as conn, _open("text", required=False) as text_conn:
         if text_conn is None:
             raise SystemExit("对比需要 JD 原文库：先运行 `jobradar update`。")
-        if not args.category and not args.keyword and not args.text:
-            raise SystemExit("compare 需要 --category、--keyword 或 --text")
+        if not args.category and not args.keyword and not args.text and args.title_any is None:
+            raise SystemExit("compare 需要 --category、--keyword、--title-any 或 --text")
         meta = {}
         out = q.compare_roles(conn, text_conn, args.companies, args.category, keyword=args.keyword,
-                              text=args.text, per_company=args.per_company, meta=meta,
+                              text=args.text, per_company=args.per_company, meta=meta, focus=args.focus,
                               city=args.city, recruit_type=args.type, grad_year=args.grad_year,
                               include_frontline=args.include_frontline, exclude_categories=args.exclude_category,
                               source_kind=args.source_kind, source_state=args.source_state, record_kind=args.record_kind,
                               source_date_after=args.source_date_after, source_date_before=args.source_date_before,
                               source_date_kind=args.source_date_kind, missing_field=args.missing_field,
+                              review_unknowns=args.review_unknowns, source_id=args.source_id,
+                              first_seen_period=args.first_seen_period, latest_ok_only=args.latest_ok_only,
+                              exclude_ids=args.exclude_id, title_any=args.title_any,
                               observed_only=args.observed_only, dedupe=args.dedupe, degree=args.degree, sort_by=args.sort_by,
                               cities=args.cities, exclude_cities=args.exclude_city, exclude_keywords=args.exclude_keyword,
                               include_unknown_grad_year=args.include_unknown_grad_year,
@@ -740,7 +747,7 @@ def cmd_sources(args):
         rows, meta = q.status_report(conn, now=now_ts(), verbose=not args.summary,
                                      company=args.company, last_status=args.last_status,
                                      source_id=args.source_id, problems_only=args.problems,
-                                     include_companies=args.include_companies)
+                                     include_companies=args.include_companies, source_state=args.source_state)
         _emit(args, envelope(conn, rows, **meta))
 
 
@@ -1014,6 +1021,12 @@ def _version() -> str:
 
 
 def _add_role_filters(sp):
+    sp.add_argument("--review-unknowns", action="store_true", help="仅补查城市、届次、学历、截止日中所筛条件有缺失且无已知不符的记录")
+    sp.add_argument("--source-id", type=str, help="按来源健康查询返回的完整来源 ID 精确追查岗位")
+    sp.add_argument("--first-seen-period", type=lambda value: value.replace("-", "_"), choices=q.PERIODS, help="按北京时间筛选首次收录周期，不能推断企业发布时间")
+    sp.add_argument("--latest-ok-only", action="store_true", help="只看48小时内、最近一次尝试成功且当次出现的启用来源岗位")
+    sp.add_argument("--exclude-id", action="append", help="精确排除原始岗位 ID，最多100项，只排除对应记录，不排除同名岗位")
+    sp.add_argument("--title-any", action="append", help="标题至少包含一个给定字面量，最多16项；与 keyword 取交集")
     sp.add_argument("--degree", choices=["大专", "本科", "硕士", "博士"], help="按求职者学历初筛，资格以原文为准")
     sp.add_argument("--sort-by", choices=["deadline", "recent", "source_date"], help="按截止日、最近观测或来源日期排序")
     sp.add_argument("--source-date-after", help="来源日期不早于该日，含边界 YYYY-MM-DD")
@@ -1075,6 +1088,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--grad-year", type=int)
     sp.add_argument("--keyword", help="标题关键词")
     sp.add_argument("--text", help="全文检索：标题 + JD 原文，多个词用空格分隔（都须出现），如 \"PyTorch 大模型\"")
+    sp.add_argument("--focus", action="append", choices=q.PASSAGE_TOPICS, help="为搜索结果附原文片段，可重复指定")
+    sp.add_argument("--variant-of", help="展开此岗位 ID 所在组，配合 --no-dedupe")
+    sp.add_argument("--within-id", action="append", help="仅在指定的原岗位 ID 内搜索，可重复，最多100项")
     sp.add_argument("--after", help="保留原筛选和排序，传上轮 JSON 的 next_page 继续检索")
     sp.add_argument("--include-closed", action="store_true", help="包含已下架或已明确到期的历史岗位")
     sp.add_argument("--limit", type=int, default=50)
@@ -1105,6 +1121,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--category", help="职类，见 skill references/fields.md")
     sp.add_argument("--keyword", help="标题关键词，如 研发")
     sp.add_argument("--text", help="JD 全文检索词，如 论文；与 --keyword 不同，它在职责/要求原文里找")
+    sp.add_argument("--focus", action="append", choices=q.PASSAGE_TOPICS, help="按主题比较原文，可重复")
     sp.add_argument("--per-company", type=int, default=5)
     sp.add_argument("--dedupe", action=argparse.BooleanOptionalAction, default=False,
                     help="按公司内同类记录折叠后再对比，默认保留每条原始记录")
@@ -1144,6 +1161,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--company", help="按快照中与公司关联的记录核对来源，不推断公司归属")
     sp.add_argument("--source-id", help="按来源 ID 精确匹配")
     sp.add_argument("--last-status", choices=["ok", "failed", "rejected"], help="按来源最近一次尝试筛选")
+    sp.add_argument("--source-state", choices=q.SOURCE_FILTERS["source_state"], help="按当前安装包内来源目录筛选")
     sp.add_argument("--include-companies", action="store_true", help="每个来源附最多五家关联公司及省略数")
     sp.add_argument("--problems", action="store_true", help="只看上次未成功或已过期的源")
     sp.add_argument("--summary", action="store_true", help="计数与影响岗位最多的10个异常来源")

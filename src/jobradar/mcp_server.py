@@ -77,6 +77,12 @@ def _guard(fn, lang=None):
         return error("database", f"本地数据读取失败（{e}）；运行 `jobradar update --force` 重新下载")
 
 
+Period = Literal["today", "yesterday", "this_week", "last_week", "this_month", "last_month"]
+Topic = Literal[
+    "attendance", "duration", "work_mode", "conversion", "arrival", "pay",
+    "experience", "degree", "major", "language", "graduation", "enrollment",
+    "travel", "shifts", "work_permit", "materials", "application_window",
+]
 ReviewField = Literal["degree", "city", "grad_year", "deadline"]
 DateKind = Literal["published", "updated", "mixed", "notice", "unverified", "missing"]
 
@@ -102,8 +108,20 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
                 record_kind: Literal["position", "recruitment_notice", "unknown"] | None = None,
                 source_state: Literal["enabled", "disabled", "unknown"] | None = None,
                 after: str | None = None,
-                lang: Literal["zh", "en", "ja", "ko", "es", "fr", "de", "ru"] | None = None) -> dict:
+                lang: Literal["zh", "en", "ja", "ko", "es", "fr", "de", "ru"] | None = None,
+                title_any: list[str] | None = None,
+                within_ids: list[str] | None = None,
+                variant_of: str | None = None,
+                focus: list[Topic] | None = None,
+                exclude_ids: list[str] | None = None,
+                latest_ok_only: bool = False,
+                first_seen_period: Period | None = None,
+                source_id: str | None = None,
+                review_unknowns: bool = False) -> dict:
     """搜索在招岗位。recruit_type: campus(校招)/intern(实习)/social(社招)；
+    focus 只为取回的岗位增加所选主题原文片段，不参与筛选或资格判断。
+    variant_of 与 dedupe=false 一起展开指定 ID 的同组记录。保留此前筛选条件。
+    within_ids 只在给定原始 ID 里再次搜索，最多100项；按新条件排序，shortlist.missing_ids 表示库中未找到。
     company 为公司名（支持「中核」这类简称映射）；匹配不上时返回空 + company_match 说明是
     「未收录」还是「命中多家」，不要据此推断该公司没在招。contains=True 才按子串匹配；
     默认dedupe=True折叠同公司、标题、城市、类型、届次、学历、部门、批次和截止日相同的记录（variants为原条数）；
@@ -133,6 +151,12 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
     所以返回为空不等于"没有快截止的岗位"，要在回答里说明这个口径。
     degree 为求职者学历，未知字段请去掉学历条件另查，degree_match=conflict 必须单列核实。
     sort_by=deadline 按截止日排序，未知在后；recent 按最近观测排序。默认按发现时间，有截止范围时按截止日。
+    title_any 标题至少包含一个给定字面量，最多16项；与 keyword 取交集。
+    exclude_ids 精确排除原始岗位 ID，最多100项，只排除对应记录，不排除同名岗位。
+    latest_ok_only 只看48小时内、最近一次尝试成功且当次出现的启用来源岗位。
+    first_seen_period 按北京时间筛选首次收录周期，不能推断企业发布时间。
+    source_id 按来源健康查询返回的完整来源 ID 精确追查岗位。
+    review_unknowns 仅补查城市、届次、学历、截止日中所筛条件有缺失且无已知不符的记录。
     source_date_after / source_date_before 为含两端的来源日期范围，source_date 按该日期倒序。
     来源日期按当前适配器区分发布 published、更新 updated、混用 mixed、公告 notice、未确认 unverified 和缺失 missing。
     仅看标注发布日期的岗位用 source_date_kind=published，不等于企业首次发布。无日期不能证明没发布。
@@ -149,9 +173,13 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
             rows = q.search_jobs(conn, company=company, category=category, city=city,
                                  recruit_type=recruit_type, grad_year=grad_year, keyword=keyword,
                                  text=text, text_conn=text_conn, include_closed=include_closed, observed_only=observed_only,
-                                 limit=min(limit, 200), after=after, contains=contains, meta=meta, degree=degree, sort_by=sort_by,
+                                 limit=min(limit, 200), after=after, within_ids=within_ids, variant_of=variant_of,
+                                 focus=focus, contains=contains, meta=meta, degree=degree, sort_by=sort_by,
                                  source_date_after=source_date_after, source_date_before=source_date_before,
                                  source_date_kind=source_date_kind, missing_field=missing_field,
+                                 review_unknowns=review_unknowns, source_id=source_id,
+                                 first_seen_period=first_seen_period, latest_ok_only=latest_ok_only,
+                                 exclude_ids=exclude_ids, title_any=title_any,
                                  source_kind=source_kind, record_kind=record_kind, source_state=source_state,
                                  dedupe=dedupe, exclude_store=exclude_store,
                                  deadline_before=deadline_before,
@@ -185,8 +213,7 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
 
 @server.tool()
 def get_job(job_id: str | None = None, also: list[str] | None = None, previous_as_of: str | None = None,
-            focus: list[Literal["attendance", "duration", "work_mode", "conversion", "arrival", "pay",
-                                "experience", "degree", "major", "language"]] | None = None,
+            focus: list[Topic] | None = None,
             url: str | None = None) -> dict:
     """按上一轮实际展示的 id 读取详情，含已下架岗位和可用 JD 原文。不要按新排序复查旧序号。
     只有公开链接时可单独传 url，仅匹配本地记录，不联网。url_match.match 为 ambiguous 或 listing 时，
@@ -202,9 +229,6 @@ def get_job(job_id: str | None = None, also: list[str] | None = None, previous_a
                                 previous_as_of=previous_as_of, focus=focus, meta=meta)
             return envelope(conn, rows, **meta)
     return _guard(run)
-
-
-Period = Literal["today", "yesterday", "this_week", "last_week", "this_month", "last_month"]
 
 
 @server.tool()
@@ -261,29 +285,47 @@ def compare_roles(companies: list[str], category: str | None = None, keyword: st
                   source_date_kind: DateKind | None = None, missing_field: ReviewField | None = None,
                   cities: list[str] | None = None, exclude_cities: list[str] | None = None,
                   exclude_keywords: list[str] | None = None, include_unknown_grad_year: bool = False,
-                  deadline_before: str | None = None, deadline_after: str | None = None) -> dict:
-    """取多家公司同类岗位的 JD 原文，供对比要求差异。按职类 category、标题关键词 keyword
-    或 JD 全文 text 选岗位（至少给一个）。missing_companies 是未收录公司；no_matching_jobs
+                  deadline_before: str | None = None, deadline_after: str | None = None,
+                  focus: list[Topic] | None = None,
+                  title_any: list[str] | None = None,
+                  exclude_ids: list[str] | None = None,
+                  latest_ok_only: bool = False,
+                  first_seen_period: Period | None = None,
+                  source_id: str | None = None,
+                  review_unknowns: bool = False) -> dict:
+    """取多家公司同类岗位的 JD 原文，供对比要求差异。按职类 category、标题关键词 keyword、
+    标题并集 title_any 或 JD 全文 text 选岗位（至少给一个）。missing_companies 是未收录公司；no_matching_jobs
     是已收录但筛选后没有岗位；ambiguous_companies 需要澄清名称。旧字段 not_found 汇总所有空结果，
-    不能据此认定公司未收录或没有招聘。校招/实习默认过滤明确的一线岗位，include_frontline=True可包含；
+    不能据此认定公司未收录或没有招聘。shared_employers 列出指向同一主体的输入，不可相加。校招/实习默认过滤明确的一线岗位，include_frontline=True可包含；
     筛选与 search_jobs 共用同一实现，可统一选择来源、城市、学历、截止日和最近观测。
+    title_any 标题至少包含一个给定字面量，最多16项；与 keyword 取交集。
+    exclude_ids 精确排除原始岗位 ID，最多100项，只排除对应记录，不排除同名岗位。
+    latest_ok_only 只看48小时内、最近一次尝试成功且当次出现的启用来源岗位。
+    first_seen_period 按北京时间筛选首次收录周期，不能推断企业发布时间。
+    source_id 按来源健康查询返回的完整来源 ID 精确追查岗位。
+    review_unknowns 仅补查城市、届次、学历、截止日中所筛条件有缺失且无已知不符的记录。
     source_date_after / source_date_before 和 source_date_kind 与搜索口径相同，区分发布与更新时间。
-    missing_field 只补查目标字段未知的记录，review_only=true 不能视为符合。
+    missing_field 只补查目标字段未知的记录。review_unknowns 保留原条件，单列缺一项或多项的记录。
+    review_only=true 不能视为符合。
     默认保留全部原记录，dedupe=True 在每家公司内先折叠再截取。company_counts 给出各自口径。
+    focus 可按与 get_job 相同的主题只返回原文片段，未命中不代表不限。
     exclude_categories排除固定职类，company_filters说明各公司的过滤情况。"""
     def run():
         with db("jobs") as conn, db("text", required=False) as text_conn:
             if text_conn is None:
                 return {"error": "对比需要 JD 原文库：运行 `jobradar update`", "results": {}}
-            if not category and not keyword and not text:
-                return {"error": "需要 category、keyword 或 text", "results": {}}
+            if not category and not keyword and not text and title_any is None:
+                return {"error": "需要 category、keyword、title_any 或 text", "results": {}}
             meta = {}
             out = q.compare_roles(conn, text_conn, companies, category, keyword=keyword, text=text,
-                                  per_company=min(per_company, 20), meta=meta, city=city,
+                                  per_company=min(per_company, 20), meta=meta, focus=focus, city=city,
                                   recruit_type=recruit_type, grad_year=grad_year,
                                   include_frontline=include_frontline, exclude_categories=exclude_categories,
                                   source_date_after=source_date_after, source_date_before=source_date_before,
                                   source_date_kind=source_date_kind, missing_field=missing_field,
+                                  review_unknowns=review_unknowns, source_id=source_id,
+                                  first_seen_period=first_seen_period, latest_ok_only=latest_ok_only,
+                                  exclude_ids=exclude_ids, title_any=title_any,
                                   source_kind=source_kind, source_state=source_state, record_kind=record_kind,
                                   observed_only=observed_only, dedupe=dedupe, degree=degree, sort_by=sort_by,
                                   cities=cities, exclude_cities=exclude_cities, exclude_keywords=exclude_keywords,
@@ -315,8 +357,11 @@ def company_trend(company: str, step_days: int = 7, contains: bool = False,
 @server.tool()
 def data_status(verbose: bool = False, company: str | None = None, source_id: str | None = None,
                 last_status: Literal["ok", "failed", "rejected"] | None = None,
-                problems_only: bool = False, include_companies: bool = False) -> dict:
+                problems_only: bool = False, include_companies: bool = False,
+                source_state: Literal["enabled", "disabled", "unknown"] | None = None) -> dict:
     """默认返回计数与最多十个异常来源。按当前快照各来源最近一次尝试筛选，非当天采集报告。
+    problem_groups 分组解释异常来源与可见记录数，每个异常来源只计一次。
+    source_state 按客户端内置目录筛选。by_source_state 是筛选后所有来源按状态的计数。
     可指定 company、source_id 或 last_status。include_companies 为每个来源给出最多五家与历史记录
     有关联的公司，omitted_companies 为省略数，无法归属留空。指定公司后只统计其可见记录。
     筛选时 results 默认最多十个来源，omitted_sources 为省略数，verbose 可展开全部来源。"""
@@ -324,7 +369,7 @@ def data_status(verbose: bool = False, company: str | None = None, source_id: st
         with db("jobs") as conn:
             rows, meta = q.status_report(conn, now=now_ts(), verbose=verbose, company=company, source_id=source_id,
                                          last_status=last_status, problems_only=problems_only,
-                                         include_companies=include_companies)
+                                         include_companies=include_companies, source_state=source_state)
             return envelope(conn, rows, **meta)
     return _guard(run)
 
