@@ -115,3 +115,20 @@ def test_release_gate_includes_actual_documented_query_results(tmp_path, documen
     result = release.documented_examples(documented_home, root=tmp_path)
     assert not result["ok"] and not result.get("skip")
     assert "0/1" in result["value"]
+
+
+@pytest.mark.parametrize(("command", "expected"), [
+    ("search --within-id documented:1", 1),
+    ("search --within-id missing:1", 0),
+    ("search --company 腾讯 --exclude-id documented:1", 0),
+    ("compare 腾讯 --keyword 算法 --exclude-city 深圳", 0),
+    ("compare 腾讯 --keyword 算法 --exclude-keyword 工程师", 0),
+    ("compare 腾讯 --keyword 算法 --exclude-id documented:1", 0),
+    ("sources --summary --source-id missing", 0),
+    ("sources --last-status failed", 0),
+    ("sources --source-id documented --summary", 1),
+])
+def test_no_dropped_filters_in_readonly_replay(tmp_path, documented_home, command, expected):
+    (tmp_path / "README.md").write_text(f"jobradar {command}\n", encoding="utf-8")
+    result, = examples.check_examples(documented_home, root=tmp_path)
+    assert result["count"] == expected and result["ok"] == bool(expected)

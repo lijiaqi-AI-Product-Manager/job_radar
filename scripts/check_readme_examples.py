@@ -48,13 +48,22 @@ def _kwargs(function, arguments, rename=None):
             if rename.get(key, key) in inspect.signature(function).parameters}
 
 
+ROLE_FLAGS = {
+    "type": "recruit_type",
+    "exclude_category": "exclude_categories",
+    "exclude_city": "exclude_cities",
+    "exclude_company": "exclude_companies",
+    "exclude_id": "exclude_ids",
+    "exclude_keyword": "exclude_keywords",
+    "within_id": "within_ids",
+}
+
+
 def _query(arguments, jobs, texts, calendar, *, meta=None):
     command = arguments.cmd
     meta = {} if meta is None else meta
     if command == "search":
-        kwargs = _kwargs(q.search_jobs, arguments, {"type":"recruit_type", "exclude_city":"exclude_cities",
-                           "exclude_keyword":"exclude_keywords", "exclude_company":"exclude_companies",
-                           "exclude_category":"exclude_categories"})
+        kwargs = _kwargs(q.search_jobs, arguments, ROLE_FLAGS)
         q.search_jobs(jobs, text_conn=texts, meta=meta, **kwargs)
         return meta["total"]
     if command == "calendar":
@@ -64,8 +73,7 @@ def _query(arguments, jobs, texts, calendar, *, meta=None):
         return len(q.lookup_job(jobs, texts, job_id=arguments.job_id, also=arguments.also, url=arguments.url,
                                 focus=arguments.focus, previous_as_of=arguments.previous_as_of))
     if command == "compare":
-        result = q.compare_roles(jobs, texts, **_kwargs(q.compare_roles, arguments,
-                                   {"type":"recruit_type", "exclude_category":"exclude_categories"}))
+        result = q.compare_roles(jobs, texts, **_kwargs(q.compare_roles, arguments, ROLE_FLAGS))
         return sum(map(len, result.values())) if all(result.values()) else 0
     if command == "diff":
         events, info = q.change_report(
@@ -81,7 +89,11 @@ def _query(arguments, jobs, texts, calendar, *, meta=None):
                                    end_date=arguments.end_date))
     if command == "stats":
         return q.data_summary(jobs, texts)["open_jobs"]
-    if command in {"sources", "doctor"}:
+    if command == "sources":
+        options = _kwargs(q.status_report, arguments, {"problems": "problems_only"})
+        _, health = q.status_report(jobs, now=q.now_ts(), verbose=not arguments.summary, **options)
+        return health["counts"]["sources"]
+    if command == "doctor":
         return len(q.data_status(jobs, now=q.now_ts()))
     return None
 
