@@ -266,3 +266,28 @@ def test_variant_of_unknown_id_never_selects_a_different_group(pool):
 def test_variant_of_requires_id_and_unfolded_results(pool, options):
     with pytest.raises(ValueError, match="variant_of"):
         q.search_jobs(pool[0], **options)
+
+
+@pytest.mark.parametrize("compare", [False, True])
+def test_exact_source_drilldown_preserves_company_filter_and_counts(pool, compare, capsys):
+    j, _ = pool
+    ingest_run(j, "s2", [make_job(7, title="开发", source_id="s2")], ts=T(10))
+    j.commit()
+    _, summary = q.status_report(j, now=T(10), source_id="s1")
+    assert len(q.search_jobs(j, source_id="s1")) == summary["counts"]["open_jobs"] == 6
+    out = parity(["--keyword", "开发", "--source-id", "s1"], dict(keyword="开发", source_id="s1"), capsys,
+                 compare=compare)
+    rows = out["results"]
+    assert ids(rows["腾讯"] + rows["京东"] if compare else rows) == ["s1:1", "s1:3", "s1:6"]
+    assert out["query"]["source_id"] == "s1"
+
+
+@pytest.mark.parametrize("param", ["s", "S1", "s%", "s1, s2", "none"])
+def test_exact_source_does_not_guess_or_expand_prefixes(pool, param):
+    assert not q.search_jobs(pool[0], source_id=param, source_kind="official")
+
+
+@pytest.mark.parametrize("param", ["", "  ", [], False, 1])
+def test_exact_source_empty_identifier_cannot_expand_to_all(pool, param):
+    with pytest.raises(ValueError, match="source_id"):
+        q.search_jobs(pool[0], source_id=param)

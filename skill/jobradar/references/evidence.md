@@ -31,4 +31,5 @@
 - 用 `data_status(last_status="failed", include_companies=true)`，或 `jobradar sources --last-status failed --include-companies --summary`。这是快照中各来源最近一次尝试的状态。指定时间范围时再核对 `last_run`，不能当作某天运行的统计。已恢复的来源不列入本次失败。`rejected` 是未采纳结果，`stale` 检查距最近成功的时长，三者不可相加。
 - `problem_groups` 以最新异常类型统计全部匹配的异常来源和各自的可见记录数。失败或拒收优先归入对应组；最近一次成功但过旧或超前才归入时间组。`ComplianceError` 表示访问规则检查未通过，不能据此判断站点停招。诊断只返回归类，不提供原始日志。
 - 按受影响的可见记录数优先展示。默认最多十个来源，`omitted_sources` 为其余数量。要列全来源可用 `verbose=true`，CLI 去掉 `--summary`。核对具体来源传完整 `source_id`，按企业查用 `company`。
+- 问“这个来源影响我的哪些岗位”时，原样传 `source_id` 给 `search_jobs`（CLI `--source-id`），保留个人硬条件。需要与健康报告的可见记录数核对时，要使用同样的公司范围、取消额外筛选并设 `dedupe=false`。结果只说明历史来源关联，不表示该公司已停招。
 - 每个来源最多列五家关联公司，`omitted_companies` 为省略数。关联取自历史岗位，`records` 含已过期记录，`visible` 只排除已关闭和截止日已过的记录。共享来源要保留归属限制，空列表写“未找到关联公司”。无法据此判断企业目前是否招人。

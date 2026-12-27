@@ -112,7 +112,8 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
                 variant_of: str | None = None,
                 exclude_ids: list[str] | None = None,
                 latest_ok_only: bool = False,
-                first_seen_period: Period | None = None) -> dict:
+                first_seen_period: Period | None = None,
+                source_id: str | None = None) -> dict:
     """搜索在招岗位。recruit_type: campus(校招)/intern(实习)/social(社招)；
     variant_of 与 dedupe=false 一起展开指定 ID 的同组记录。保留此前筛选条件。
     within_ids 只在给定原始 ID 里再次搜索，最多100项；按新条件排序，shortlist.missing_ids 表示库中未找到。
@@ -149,6 +150,7 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
     exclude_ids 精确排除原始岗位 ID，最多100项，只排除对应记录，不排除同名岗位。
     latest_ok_only 只看48小时内、最近一次尝试成功且当次出现的启用来源岗位。
     first_seen_period 按北京时间筛选首次收录周期，不能推断企业发布时间。
+    source_id 按来源健康查询返回的完整来源 ID 精确追查岗位。
     source_date_after / source_date_before 为含两端的来源日期范围，source_date 按该日期倒序。
     来源日期按当前适配器区分发布 published、更新 updated、混用 mixed、公告 notice、未确认 unverified 和缺失 missing。
     仅看标注发布日期的岗位用 source_date_kind=published，不等于企业首次发布。无日期不能证明没发布。
@@ -167,7 +169,7 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
                                  text=text, text_conn=text_conn, include_closed=include_closed, observed_only=observed_only,
                                  limit=min(limit, 200), after=after, within_ids=within_ids, variant_of=variant_of, contains=contains, meta=meta, degree=degree, sort_by=sort_by,
                                  source_date_after=source_date_after, source_date_before=source_date_before,
-                                 source_date_kind=source_date_kind, missing_field=missing_field, first_seen_period=first_seen_period, latest_ok_only=latest_ok_only, exclude_ids=exclude_ids, title_any=title_any,
+                                 source_date_kind=source_date_kind, missing_field=missing_field, source_id=source_id, first_seen_period=first_seen_period, latest_ok_only=latest_ok_only, exclude_ids=exclude_ids, title_any=title_any,
                                  source_kind=source_kind, record_kind=record_kind, source_state=source_state,
                                  dedupe=dedupe, exclude_store=exclude_store,
                                  deadline_before=deadline_before,
@@ -278,7 +280,8 @@ def compare_roles(companies: list[str], category: str | None = None, keyword: st
                   title_any: list[str] | None = None,
                   exclude_ids: list[str] | None = None,
                   latest_ok_only: bool = False,
-                  first_seen_period: Period | None = None) -> dict:
+                  first_seen_period: Period | None = None,
+                  source_id: str | None = None) -> dict:
     """取多家公司同类岗位的 JD 原文，供对比要求差异。按职类 category、标题关键词 keyword
     、标题并集 title_any 或 JD 全文 text 选岗位（至少给一个）。missing_companies 是未收录公司；no_matching_jobs
     是已收录但筛选后没有岗位；ambiguous_companies 需要澄清名称。旧字段 not_found 汇总所有空结果，
@@ -288,6 +291,7 @@ def compare_roles(companies: list[str], category: str | None = None, keyword: st
     exclude_ids 精确排除原始岗位 ID，最多100项，只排除对应记录，不排除同名岗位。
     latest_ok_only 只看48小时内、最近一次尝试成功且当次出现的启用来源岗位。
     first_seen_period 按北京时间筛选首次收录周期，不能推断企业发布时间。
+    source_id 按来源健康查询返回的完整来源 ID 精确追查岗位。
     source_date_after / source_date_before 和 source_date_kind 与搜索口径相同，区分发布与更新时间。
     missing_field 只补查目标字段未知的记录，review_only=true 不能视为符合。
     默认保留全部原记录，dedupe=True 在每家公司内先折叠再截取。company_counts 给出各自口径。
@@ -305,7 +309,7 @@ def compare_roles(companies: list[str], category: str | None = None, keyword: st
                                   recruit_type=recruit_type, grad_year=grad_year,
                                   include_frontline=include_frontline, exclude_categories=exclude_categories,
                                   source_date_after=source_date_after, source_date_before=source_date_before,
-                                  source_date_kind=source_date_kind, missing_field=missing_field, first_seen_period=first_seen_period, latest_ok_only=latest_ok_only, exclude_ids=exclude_ids, title_any=title_any,
+                                  source_date_kind=source_date_kind, missing_field=missing_field, source_id=source_id, first_seen_period=first_seen_period, latest_ok_only=latest_ok_only, exclude_ids=exclude_ids, title_any=title_any,
                                   source_kind=source_kind, source_state=source_state, record_kind=record_kind,
                                   observed_only=observed_only, dedupe=dedupe, degree=degree, sort_by=sort_by,
                                   cities=cities, exclude_cities=exclude_cities, exclude_keywords=exclude_keywords,
