@@ -139,3 +139,74 @@ CLI与MCP默认折叠同公司、标题、城市、招聘类型、届次、学�
 优先展示修正后的 `url` 并说明列表作用域，不能称为直达该岗位的申请页。
 日历的 `company` 或 `product` 可以是子品牌或招聘项目，查询项目名称时使用公司/产品范围，
 不要强行同时要求集团同名。
+
+
+## 连续追问示例
+
+以下调用需要 4.1.0 或更新版本。每步只选一种入口。先查数据时间。`<ID1>`、`<ID2>` 用第一步实际展示的原始 ID 替换；不够两条就明确说明，不填别的记录，不执行占位符。
+
+### 1. 深圳研发或者开发都行，本科，先看两条，只看最新一次采集成功的
+
+```json
+{"tool":"search_jobs","arguments":{"title_any":["研发","开发"],"city":"深圳","degree":"本科","latest_ok_only":true,"limit":2}}
+```
+
+```bash
+jobradar search --title-any 研发 --title-any 开发 --city 深圳 --degree 本科 --latest-ok-only --limit 2
+```
+
+### 2. 地点或学历没写全的也帮我找出来
+
+单列“信息待确认”。若为空，说明只检查了上述条件的交集。
+
+```json
+{"tool":"search_jobs","arguments":{"title_any":["研发","开发"],"city":"深圳","degree":"本科","latest_ok_only":true,"review_unknowns":true,"limit":5}}
+```
+
+```bash
+jobradar search --title-any 研发 --title-any 开发 --city 深圳 --degree 本科 --latest-ok-only --review-unknowns --limit 5
+```
+
+### 3. 最开始两条按截止日期先后列，没写的排后面
+
+```json
+{"tool":"search_jobs","arguments":{"within_ids":["<ID1>","<ID2>"],"sort_by":"deadline","dedupe":false,"limit":2}}
+```
+
+```bash
+jobradar search --within-id "<ID1>" --within-id "<ID2>" --sort-by deadline --no-dedupe --limit 2
+```
+
+### 4. 按最初的第二、第一，核对毕业月份和申请材料
+
+```json
+{"tool":"get_job","arguments":{"job_id":"<ID2>","also":["<ID1>"],"focus":["graduation","enrollment","materials","application_window"]}}
+```
+
+```bash
+jobradar show "<ID2>" --also "<ID1>" --focus graduation --focus enrollment --focus materials --focus application_window
+```
+
+### 5. 这两条我都看过了，按最初的条件继续推荐
+
+重新查询时不传旧翻页位置，核实剩余记录是否与已看岗位同组。
+
+```json
+{"tool":"search_jobs","arguments":{"title_any":["研发","开发"],"city":"深圳","degree":"本科","latest_ok_only":true,"exclude_ids":["<ID1>","<ID2>"],"limit":3}}
+```
+
+```bash
+jobradar search --title-any 研发 --title-any 开发 --city 深圳 --degree 本科 --latest-ok-only --exclude-id "<ID1>" --exclude-id "<ID2>" --limit 3
+```
+
+### 6. 单独比较腾讯和京东的开发岗，先不限制城市、学历和观测时间，只关心出差和排班
+
+```json
+{"tool":"compare_roles","arguments":{"companies":["腾讯","京东"],"keyword":"开发","focus":["travel","shifts"],"per_company":2}}
+```
+
+```bash
+jobradar compare 腾讯 京东 --keyword 开发 --focus travel --focus shifts --per-company 2
+```
+
+只有原文明确写出时才判断是否要出差或轮班。若有一方没写，保留未知；各抽两条不能推断整家公司的制度。

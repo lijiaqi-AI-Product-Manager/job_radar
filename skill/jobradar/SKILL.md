@@ -33,6 +33,12 @@ description: 查中国校招、实习、社招与招聘日历。用户要按城�
 - 批次、日期和历史变化用[招聘日历与时间](references/calendar.md)。北京时间自然周和过去七天要分清，首次收录与雇主发布分别判断。
 - 公司有歧义、没找到、状态异常、公告或多家公司对比用[判断证据与补查](references/evidence.md)。不确定字段查[字段说明](references/fields.md)。需要调用范例时读[对话示例](references/examples.md)。
 
+## 追问与复核
+
+- 同时接受多个名称用 `title_any`。只在上次展示的清单里挑用 `within_ids`；另找没看过的记录用 `exclude_ids`。查看某一折叠组用 `variant_of` 和 `dedupe=false`。更改筛选不沿用旧翻页位置。
+- 别漏掉信息不全的候选时先查严格结果，再单独传 `review_unknowns=true`。按 `review_fields` 说明待核实项。完整流程见[连续追问](references/candidate-workflow.md#连续追问示例)。
+- 本周新收录且仍可见用 `first_seen_period=this_week`。只看最近一次尝试成功的近期岗位用 `latest_ok_only=true`。核实来源异常时，用同一 `source_id` 从来源状态回到岗位。遇到旧工具缺参数，先读安装说明。
+
 ## 作答前
 
 - 区分硬条件与偏好。明确条件先查，只在歧义会改变结果时追问。检查 `company_match`、`filter_coverage`、`hints` 和各条来源状态。先给严格匹配，再单列待核实、已过期或放宽条件的候选。查不到只说明当前范围的结果。

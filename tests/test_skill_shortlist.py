@@ -318,3 +318,50 @@ def test_company_identity_marks_aliases_without_collapsing_the_legacy_mapping(po
     assert result["宝洁"] == result["P&G"]
     q.compare_roles(j, x, ["宝洁", "腾讯"], keyword="开发", meta=meta)
     assert not meta["shared_employers"]
+
+
+def test_guided_decisions_replay_from_the_packaged_skill(pool, tmp_path, capsys):
+    import importlib.util
+    import re
+    import shlex
+    import zipfile
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[1] / "scripts/package_skill.py"
+    spec = importlib.util.spec_from_file_location("jobradar_packer", script)
+    packer = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(packer)
+    path = tmp_path / "skill.zip"
+    packer.package(path)
+    capsys.readouterr()
+    with zipfile.ZipFile(path) as archive:
+        guide = archive.read("references/candidate-workflow.md").decode()
+    pairs = re.findall(r"```json\n([^\n]+)\n```\n\n```bash\n(jobradar [^\n]+)\n```", guide)
+    assert len(pairs) == 6
+    mcp = pytest.importorskip("jobradar.mcp_server")
+    previous = {}
+    for index, (line, cmd) in enumerate(pairs):
+        for key, value in previous.items():
+            line = line.replace(json.dumps(key), json.dumps(value))
+        tool = json.loads(line)
+        packet = asyncio.run(mcp.server.call_tool(tool["tool"], tool["arguments"]))
+        assert not packet.is_error
+        remote = json.loads(packet.content[0].text)
+        cli.main([previous.get(word, word) for word in shlex.split(cmd)[1:]])
+        local = json.loads(capsys.readouterr().out)
+        assert local["results"] == remote["results"]
+        for name in ("query", "data_as_of", "total", "review_only", "company_counts"):
+            assert local.get(name) == remote.get(name)
+        if not index:
+            first = local["results"]
+            previous = {"<ID1>": first[0]["id"], "<ID2>": first[1]["id"]}
+        elif index == 1:
+            assert not local["results"] and local["review_only"]
+        elif index == 2:
+            assert set(ids(local["results"])) == set(previous.values())
+        elif index == 3:
+            assert ids(local["results"]) == [previous["<ID2>"], previous["<ID1>"]]
+        elif index == 4:
+            assert not set(ids(local["results"])).intersection(previous.values())
+        else:
+            assert all(local["results"].values())
