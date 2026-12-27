@@ -113,6 +113,7 @@ CLI 用 `--missing-field`。`review_only=true` 时单列“待核实”，每条
 
 CLI与MCP默认折叠同公司、标题、城市、招聘类型、届次、学历、部门、批次和截止日相同的记录。
 `count_unit=folded_groups` 是展示分组，`variants` 是组内记录数，不能称为独立机会数量。
+`variants` 大于一且需要核实时，给 `search_jobs` 传 `variant_of=代表岗位ID` 并设 `dedupe=false`（CLI `--variant-of` 配合 `--no-dedupe`），沿用原筛选，清掉旧 `after`。新列表包含代表记录。`variant_reference_found=false` 表示参考 ID 已无法定位，不能拿相似标题替代。逐条按 ID 核实差异。
 同组职责仍可能不同；需要完整逐条核验或事件统计时设 `dedupe=false`（CLI为 `--no-dedupe`）。
 职类词不匹配时读 `category_match.available`；财务/会计映射到具体财务审计，不能默认放宽到全部职能。
 

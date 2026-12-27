@@ -549,6 +549,14 @@ def _company_sql(match: CompanyMatch) -> tuple[str, list]:
         return "0", []
     return "c.id IN (" + ",".join("?" * len(match.ids)) + ")", list(match.ids)
 
+_GROUP_FIELDS = ("company_id", "title", "cities", "recruit_type", "grad_year",
+                 "degree_min", "apply_end", "department", "batch")
+
+
+def _group_columns():
+    return ["jobradar_city_set(j.cities)" if k == "cities" else "j." + k for k in _GROUP_FIELDS]
+
+
 def _id_scope(values, name):
     if values is None:
         return None
@@ -584,7 +592,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
                 exclude_categories=None, observed_only=False, degree=None, sort_by=None,
                 source_kind=None, record_kind=None, source_state=None, after=None,
                 source_date_after=None, source_date_before=None, source_date_kind=None,
-                missing_field=None, _with_text=False, _clock=None, title_any=None, within_ids=None, exclude_ids=None, latest_ok_only=False, first_seen_period=None) -> list[dict]:
+                missing_field=None, _with_text=False, _clock=None, title_any=None, within_ids=None, variant_of=None, exclude_ids=None, latest_ok_only=False, first_seen_period=None) -> list[dict]:
     """keyword 只匹配标题；text 为全文检索：空格分隔的每个词都须出现在标题或 JD 原文中（需要 text_conn）。
 
     meta 传入 dict 时写入 `company_match`（命中方式/候选），供 CLI/MCP 回显"这是猜的还是确定的"。
@@ -680,7 +688,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         # 调用方可复用同一个字典，上一轮筛选信息不能泄漏到下一轮。
         for key in ("company_match", "company_coverage", "category_match", "filter_coverage", "hints",
                     "excluded_company_matches", "text_match_semantics", "excluded_category_matches", "frontline_filter",
-                    "degree_filter", "sort_by", "source_filters", "review_only", "shortlist", "first_seen_window"):
+                    "degree_filter", "sort_by", "source_filters", "review_only", "shortlist", "first_seen_window", "variant_reference_found"):
             meta.pop(key, None)
         if sort_by:
             meta["sort_by"] = sort_by
@@ -694,6 +702,20 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         add("j.first_seen BETWEEN ? AND ?", window["since"], window["until"])
         if meta is not None:
             meta["first_seen_window"] = window
+    if variant_of is not None:
+        _id_scope([variant_of], "variant_of")
+        if dedupe:
+            raise ValueError("展开同组记录时请将 dedupe 设为 false（--no-dedupe），并传 variant_of")
+        conn.create_function("jobradar_city_set", 1, _city_set, deterministic=True)
+        columns = _group_columns()
+        key = conn.execute("SELECT " + ", ".join(columns) + " FROM job j WHERE j.id=?", (variant_of,)).fetchone()
+        if meta is not None:
+            meta["variant_reference_found"] = key is not None
+        if key is None:
+            add("0")
+        else:
+            for column, value in zip(columns, key, strict=True):
+                add(f"{column} IS ?", value)
     if exclude_ids:
         add("j.id NOT IN (SELECT value FROM json_each(?))", json.dumps(exclude_ids))
     if within_ids:
@@ -818,7 +840,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
     scoped = False
     from_sql = " FROM job j JOIN company c ON c.id = j.company_id"
     if (terms and os.environ.get("JOBRADAR_BUILD_SEARCH_INDEX") != "1"
-            and any((first_seen_period, within_ids, company, category, city, recruit_type, grad_year, keyword, title_any,
+            and any((variant_of, first_seen_period, within_ids, company, category, city, recruit_type, grad_year, keyword, title_any,
                      deadline_before, deadline_after, date_window, source_date_kind, missing_field, exclude_store, cities, exclude_cities,
                      exclude_keywords, exclude_companies, exclude_categories, observed_only, degree, source_filters))):
         # 只在集合足够小时使用主键读取；较大集合继续原路径，不截断匹配结果。
@@ -857,8 +879,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         # 优先保留最近实际观测的记录，再以首次发现时间和ID稳定排序；不能用已消失的旧记录代表仍出现的同组记录。
         # 城市是集合：JSON 元素顺序或重复标签不能把同岗拆成多个去重组。
         conn.create_function("jobradar_city_set", 1, _city_set, deterministic=True)
-        part = ("PARTITION BY j.company_id, j.title, jobradar_city_set(j.cities), j.recruit_type, j.grad_year, "
-                "j.degree_min, j.apply_end, j.department, j.batch")
+        part = "PARTITION BY " + ", ".join(_group_columns())
         # 只对排名所需字段排序。折叠后的总数在 LIMIT 前统计一次，其余字段只查当页。
         total_column = ", COUNT(*) OVER () AS _total" if meta is not None else ""
         total_result = ", page._total" if meta is not None else ""
@@ -990,7 +1011,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         # Retain the effective search criteria alongside the results, even for
         # zero matches. Only query fields belong here, never paths or DB handles.
         criteria = dict(
-            within_ids=within_ids, company=company, category=category, keyword=keyword, text=text, cities=wanted_cities,
+            variant_of=variant_of, within_ids=within_ids, company=company, category=category, keyword=keyword, text=text, cities=wanted_cities,
             exclude_cities=exclude_cities, exclude_companies=exclude_companies, exclude_keywords=exclude_keywords,
             exclude_categories=exclude_categories, recruit_type=recruit_type, grad_year=grad_year,
             source_date_after=source_date_after, source_date_before=source_date_before,

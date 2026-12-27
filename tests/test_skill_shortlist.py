@@ -229,3 +229,40 @@ def test_deadline_distance_rolls_over_at_beijing_midnight(pool, monkeypatch):
     monkeypatch.setattr(q, "now_ts", lambda: T(10, 16))
     assert not q.search_jobs(j)
     assert q.get_job(j, x, "s1:1")["days_to_deadline"] == -1
+
+
+def test_variant_of_uses_the_same_key_as_folding_and_keeps_pagination(pool, capsys):
+    j, _ = pool
+    j.execute("UPDATE job SET title='同岗', department=NULL, batch=NULL")
+    j.execute("UPDATE job SET cities=? WHERE company_id=(SELECT company_id FROM job WHERE id='s1:1')",
+              (json.dumps(["深圳", "上海"]),))
+    j.execute("UPDATE job SET cities=? WHERE id='s1:2'", (json.dumps(["上海", "深圳", "上海"]),))
+    j.execute("UPDATE job SET batch='提前批' WHERE id='s1:3'")
+    j.commit()
+    row = q.search_jobs(j, dedupe=True)[0]
+    assert row["variants"] == 2
+    meta = {}
+    args = dict(variant_of=row["id"], dedupe=False)
+    head = q.search_jobs(j, limit=1, meta=meta, **args)
+    tail = q.search_jobs(j, after=meta["next_page"], **args)
+    assert ids(head + tail) == ["s1:1", "s1:2"]
+    out = parity(["--variant-of", row["id"], "--no-dedupe"], args, capsys)
+    assert ids(out["results"]) == ids(head + tail) and out["variant_reference_found"]
+    assert out["query"]["variant_of"] == row["id"] and out["count_unit"] == "records"
+    assert not q.search_jobs(j, city="北京", **args)
+
+
+def test_variant_of_unknown_id_never_selects_a_different_group(pool):
+    j, _ = pool
+    meta = {}
+    assert q.search_jobs(j, variant_of="missing:1", meta=meta) == []
+    assert meta["variant_reference_found"] is False
+    q.search_jobs(j, meta=meta)
+    assert "variant_reference_found" not in meta
+
+
+@pytest.mark.parametrize("options", [{"variant_of": ""}, {"variant_of": []},
+                                      {"variant_of": "s1:1", "dedupe": True}])
+def test_variant_of_requires_id_and_unfolded_results(pool, options):
+    with pytest.raises(ValueError, match="variant_of"):
+        q.search_jobs(pool[0], **options)
