@@ -288,7 +288,7 @@ def compare_roles(companies: list[str], category: str | None = None, keyword: st
     """取多家公司同类岗位的 JD 原文，供对比要求差异。按职类 category、标题关键词 keyword
     、标题并集 title_any 或 JD 全文 text 选岗位（至少给一个）。missing_companies 是未收录公司；no_matching_jobs
     是已收录但筛选后没有岗位；ambiguous_companies 需要澄清名称。旧字段 not_found 汇总所有空结果，
-    不能据此认定公司未收录或没有招聘。校招/实习默认过滤明确的一线岗位，include_frontline=True可包含；
+    不能据此认定公司未收录或没有招聘。shared_employers 列出指向同一主体的输入，不可相加。校招/实习默认过滤明确的一线岗位，include_frontline=True可包含；
     筛选与 search_jobs 共用同一实现，可统一选择来源、城市、学历、截止日和最近观测。
     title_any 标题至少包含一个给定字面量，最多16项；与 keyword 取交集。
     exclude_ids 精确排除原始岗位 ID，最多100项，只排除对应记录，不排除同名岗位。

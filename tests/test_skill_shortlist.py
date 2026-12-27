@@ -291,3 +291,30 @@ def test_exact_source_does_not_guess_or_expand_prefixes(pool, param):
 def test_exact_source_empty_identifier_cannot_expand_to_all(pool, param):
     with pytest.raises(ValueError, match="source_id"):
         q.search_jobs(pool[0], source_id=param)
+
+
+def test_company_identity_literal_is_preferred_over_equivalent_spellings(pool):
+    j, _ = pool
+    ingest_run(j, "s2", [make_job(7, source_id="s2", company="AB Test"),
+                         make_job(8, source_id="s2", company="ABTest")], ts=T(9))
+    assert ids(q.search_jobs(j, company="AB Test")) == ["s2:7"]
+    assert ids(q.search_jobs(j, company="ABTest")) == ["s2:8"]
+    meta = {}
+    assert not q.search_jobs(j, company="ａｂtest", meta=meta)
+    assert meta["company_match"]["match"] == "ambiguous"
+    assert set(meta["company_match"]["candidates"]) == {"AB Test", "ABTest"}
+    with pytest.raises(ValueError, match="不唯一"):
+        q.search_jobs(j, exclude_companies=["ａｂtest"])
+
+
+def test_company_identity_marks_aliases_without_collapsing_the_legacy_mapping(pool):
+    j, x = pool
+    ingest_run(j, "s2", [make_job(7, source_id="s2", company="宝洁")], ts=T(9))
+    names = ["宝洁", "腾讯", "P&G", "未收录", "p&g"]
+    meta = {}
+    result = q.compare_roles(j, x, names, keyword="开发", meta=meta)
+    assert list(result) == names
+    assert meta["shared_employers"] == [{"company": "宝洁", "inputs": ["宝洁", "P&G", "p&g"]}]
+    assert result["宝洁"] == result["P&G"]
+    q.compare_roles(j, x, ["宝洁", "腾讯"], keyword="开发", meta=meta)
+    assert not meta["shared_employers"]

@@ -521,18 +521,28 @@ def resolve_company(conn, term: str, *, contains: bool = False) -> CompanyMatch:
     if not term:
         return CompanyMatch("none", [])
     rows = conn.execute("SELECT id, name FROM company ORDER BY name").fetchall()
-    by_norm = {_norm_name(r["name"]): r for r in rows}
-    t = _norm_name(term)
-    hit = by_norm.get(t)
-    if hit is not None:
-        return CompanyMatch("exact", [hit["id"]], [hit["name"]])
     names = match_names(term)
     target = names[1] if len(names) > 1 else None
-    if target and (hit := by_norm.get(_norm_name(target))) is not None:
+    t = _norm_name(term)
+    normalized = [(_norm_name(row["name"]), row) for row in rows]
+    for value in names:
+        key = _norm_name(value)
+        hits = [row for norm, row in normalized if norm == key]
+        if not hits:
+            continue
+        if len(hits) > 1:
+            exact = [row for row in hits if row["name"] == value]
+            if len(exact) != 1:
+                return CompanyMatch("ambiguous", [], [], [row["name"] for row in hits],
+                                    target if value != term else None)
+            hits = exact
+        hit = hits[0]
+        if value == term:
+            return CompanyMatch("exact", [hit["id"]], [hit["name"]])
         return CompanyMatch("alias", [hit["id"]], [hit["name"]], [], alias_target=target)
     # 已登记简称具有确定身份：全名未精确命中时，也不能用短词串到另一个集团。
     lookup = _norm_name(target) if target and not contains else t
-    cands = [r for r in rows if lookup in _norm_name(r["name"])]
+    cands = [row for norm, row in normalized if lookup in norm]
     cand_names = [r["name"] for r in cands]
     if contains:
         return (CompanyMatch("contains", [r["id"] for r in cands], cand_names, [], target)
@@ -1647,7 +1657,13 @@ def compare_roles(jobs_conn, text_conn, companies, category=None, *, keyword=Non
         common = {k: v for k, v in search_meta["query"].items() if k not in {"company", "limit", "contains"}}
         if focus:
             common["focus"] = focus
+        employers = defaultdict(list)
+        for user_term, match in matches.items():
+            for employer in match["matched"]:
+                employers[employer].append(user_term)
         meta.update(
+            shared_employers=[{"company": company, "inputs": terms}
+                              for company, terms in employers.items() if len(terms) > 1],
             query={**common, "companies": list(out), "per_company": per_company},
             company_matches=matches,
             company_counts=totals,
