@@ -277,6 +277,7 @@ def _source_annotations(conn, rows, *, clock=None):
     from jobradar.source_catalog import catalog
 
     sources = catalog()
+    business_day = date.fromisoformat(today)
     recent_text = lookback_since(2, now=clock)
     for row in rows:
         if "_text_present" in row:
@@ -323,6 +324,19 @@ def _source_annotations(conn, rows, *, clock=None):
         }[row["availability"]]
         row["source_tenant_peers"] = info.get("tenant_peers", [])
         warnings = []
+        try:
+            days_left = (date.fromisoformat(row["apply_end"]) - business_day).days if row["apply_end"] else None
+        except ValueError:
+            days_left = None
+            warnings.append("无法解读记录的截止日，请回原站核实")
+        row["days_to_deadline"] = days_left
+        row["deadline_state"] = ("unknown" if days_left is None else "past" if days_left < 0 else
+                                 "today" if not days_left else "upcoming")
+        if days_left is not None and days_left >= 0:
+            if row["closed_at"]:
+                warnings.append("记录已下架，即使截止日未过也不能据此认定可投")
+            elif days_left == 0:
+                warnings.append("北京时间今天是记录截止日，具体时刻和可投状态请查原页")
         if enabled is False:
             warnings.append("该来源已暂停采集，历史记录继续展示；不能据此确认当前可投，也不表示岗位已关闭")
         elif job_future or source_future:

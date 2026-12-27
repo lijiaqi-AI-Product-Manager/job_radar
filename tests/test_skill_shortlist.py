@@ -206,3 +206,26 @@ def test_first_seen_period_window_folds_pages_after_date_filter(pool):
 def test_first_seen_period_invalid_input_never_widens(pool, period):
     with pytest.raises(ValueError, match="period"):
         q.search_jobs(pool[0], first_seen_period=period)
+
+
+def test_deadline_distance_keeps_missing_and_closed_distinct(pool):
+    j, x = pool
+    for index, end in enumerate(["09", "10", "11"], 1):
+        j.execute("UPDATE job SET apply_end=? WHERE id=?", ("2026-10-" + end, f"s1:{index}"))
+    j.execute("UPDATE job SET closed_at=? WHERE id='s1:3'", (T(9),))
+    rows = q.search_jobs(j, include_closed=True)
+    assert [r["days_to_deadline"] for r in rows[:4]] == [-1, 0, 1, None]
+    assert [r["deadline_state"] for r in rows[:4]] == ["past", "today", "upcoming", "unknown"]
+    assert rows[2]["availability"] == "closed" and any("下架" in h for h in rows[2]["source_warnings"])
+    assert q.get_job(j, x, "s1:2")["deadline_state"] == "today"
+    assert q.compare_roles(j, x, ["腾讯"], keyword="研发")["腾讯"][0]["days_to_deadline"] == 0
+
+
+def test_deadline_distance_rolls_over_at_beijing_midnight(pool, monkeypatch):
+    j, x = pool
+    j.execute("UPDATE job SET apply_end='2026-10-10'")
+    monkeypatch.setattr(q, "now_ts", lambda: T(10, 15))
+    assert q.get_job(j, x, "s1:1")["days_to_deadline"] == 0
+    monkeypatch.setattr(q, "now_ts", lambda: T(10, 16))
+    assert not q.search_jobs(j)
+    assert q.get_job(j, x, "s1:1")["days_to_deadline"] == -1
