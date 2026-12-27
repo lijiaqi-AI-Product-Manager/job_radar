@@ -431,3 +431,22 @@ def test_option_consistency_across_core_cli_and_mcp():
         core_flags = set(inspect.signature(getattr(q, function)).parameters)
         core_flags -= {"conn", "jobs_conn", "text_conn", "meta", "_with_text", "_clock"}
         assert cli_flags == core_flags == mcp_flags
+
+
+def test_installed_parity_flags_filter_or_passage_drift_but_not_elapsed_time(pool):
+    import runpy
+    from copy import deepcopy
+    from pathlib import Path
+
+    smoke = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/check_installed_cli.py"))
+    mcp = pytest.importorskip("jobradar.mcp_server")
+    result = mcp.search_jobs(title_any=["研发", "开发"], focus=["degree"], exclude_ids=["s1:3"])
+    other = deepcopy(result)
+    other["query"]["query_at"] = T(11)
+    other["results"][0]["source_age_hours"] = 11
+    same = smoke["same_shortlist"]
+    assert same(result, other)
+    other["results"][0]["passages"].append({"text": "unrelated"})
+    assert not same(result, other)
+    assert not same(result, {**result, "total": result["total"] + 1})
+    assert not same(result, {**result, "query": {**result["query"], "city": "广州"}})
