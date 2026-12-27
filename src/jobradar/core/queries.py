@@ -570,7 +570,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
                 exclude_categories=None, observed_only=False, degree=None, sort_by=None,
                 source_kind=None, record_kind=None, source_state=None, after=None,
                 source_date_after=None, source_date_before=None, source_date_kind=None,
-                missing_field=None, _with_text=False, _clock=None, title_any=None, within_ids=None, exclude_ids=None, latest_ok_only=False) -> list[dict]:
+                missing_field=None, _with_text=False, _clock=None, title_any=None, within_ids=None, exclude_ids=None, latest_ok_only=False, first_seen_period=None) -> list[dict]:
     """keyword 只匹配标题；text 为全文检索：空格分隔的每个词都须出现在标题或 JD 原文中（需要 text_conn）。
 
     meta 传入 dict 时写入 `company_match`（命中方式/候选），供 CLI/MCP 回显"这是猜的还是确定的"。
@@ -666,7 +666,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         # 调用方可复用同一个字典，上一轮筛选信息不能泄漏到下一轮。
         for key in ("company_match", "company_coverage", "category_match", "filter_coverage", "hints",
                     "excluded_company_matches", "text_match_semantics", "excluded_category_matches", "frontline_filter",
-                    "degree_filter", "sort_by", "source_filters", "review_only", "shortlist"):
+                    "degree_filter", "sort_by", "source_filters", "review_only", "shortlist", "first_seen_window"):
             meta.pop(key, None)
         if sort_by:
             meta["sort_by"] = sort_by
@@ -675,6 +675,11 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         # 快照可能早于今天：明示截止日一过就从当前岗位中隐藏，无需等该源再次成功抓取。
         # 这是查询过滤，不改 closed_at / miss_count，失败与拒收仍不能改变岗位状态。
         add("(j.apply_end IS NULL OR j.apply_end >= ?)", today)
+    if first_seen_period is not None:
+        window = event_window(period=first_seen_period, now=clock)
+        add("j.first_seen BETWEEN ? AND ?", window["since"], window["until"])
+        if meta is not None:
+            meta["first_seen_window"] = window
     if exclude_ids:
         add("j.id NOT IN (SELECT value FROM json_each(?))", json.dumps(exclude_ids))
     if within_ids:
@@ -799,7 +804,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
     scoped = False
     from_sql = " FROM job j JOIN company c ON c.id = j.company_id"
     if (terms and os.environ.get("JOBRADAR_BUILD_SEARCH_INDEX") != "1"
-            and any((within_ids, company, category, city, recruit_type, grad_year, keyword, title_any,
+            and any((first_seen_period, within_ids, company, category, city, recruit_type, grad_year, keyword, title_any,
                      deadline_before, deadline_after, date_window, source_date_kind, missing_field, exclude_store, cities, exclude_cities,
                      exclude_keywords, exclude_companies, exclude_categories, observed_only, degree, source_filters))):
         # 只在集合足够小时使用主键读取；较大集合继续原路径，不截断匹配结果。
@@ -931,6 +936,8 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
         if degree:
             hints.append("学历按已标注的最低要求初筛，未识别的学历不纳入；字段与正文冲突时需核实，"
                          "可移除学历条件对照查询，避免漏掉标注错误的岗位")
+        if first_seen_period:
+            hints.append("按北京时间首次收录筛选，不代表雇主首次发布、重开或来源本轮更新")
         if latest_ok_only:
             hints.append("进一步要求最近一次采集尝试成功，排除最近失败和保护性拒收的来源")
         if observed_only:
@@ -973,7 +980,7 @@ def search_jobs(conn, *, company=None, category=None, city=None, recruit_type=No
             exclude_cities=exclude_cities, exclude_companies=exclude_companies, exclude_keywords=exclude_keywords,
             exclude_categories=exclude_categories, recruit_type=recruit_type, grad_year=grad_year,
             source_date_after=source_date_after, source_date_before=source_date_before,
-            source_date_kind=source_date_kind, missing_field=missing_field, latest_ok_only=latest_ok_only, exclude_ids=exclude_ids, title_any=title_any,
+            source_date_kind=source_date_kind, missing_field=missing_field, first_seen_period=first_seen_period, latest_ok_only=latest_ok_only, exclude_ids=exclude_ids, title_any=title_any,
             degree=degree, deadline_before=deadline_before, deadline_after=deadline_after, **source_filters,
         )
         meta["query"] = {
@@ -1494,7 +1501,7 @@ def compare_roles(jobs_conn, text_conn, companies, category=None, *, keyword=Non
                   source_state=None, observed_only=False, dedupe=False, degree=None, sort_by=None,
                   cities=None, exclude_cities=None, exclude_keywords=None, include_unknown_grad_year=False,
                   deadline_before=None, deadline_after=None, source_date_after=None, source_date_before=None,
-                  source_date_kind=None, missing_field=None, focus=None, title_any=None, exclude_ids=None, latest_ok_only=False) -> dict:
+                  source_date_kind=None, missing_field=None, focus=None, title_any=None, exclude_ids=None, latest_ok_only=False, first_seen_period=None) -> dict:
     """每家公司取 per_company 个同类岗位（按职类、标题关键词和/或 JD 全文）及其 JD 原文。对比由调用方（agent）完成。
     空列表需结合 company_matches、company_filters 区分主体未收录、歧义和筛选后无结果。"""
     if not category and not keyword and not text and title_any is None:
@@ -1516,7 +1523,7 @@ def compare_roles(jobs_conn, text_conn, companies, category=None, *, keyword=Non
                            cities=cities, exclude_cities=exclude_cities, exclude_keywords=exclude_keywords,
                            deadline_after=deadline_after, deadline_before=deadline_before,
                            source_date_after=source_date_after, source_date_before=source_date_before,
-                           source_date_kind=source_date_kind, missing_field=missing_field, latest_ok_only=latest_ok_only, exclude_ids=exclude_ids, title_any=title_any,
+                           source_date_kind=source_date_kind, missing_field=missing_field, first_seen_period=first_seen_period, latest_ok_only=latest_ok_only, exclude_ids=exclude_ids, title_any=title_any,
                            source_state=source_state, source_kind=source_kind, record_kind=record_kind,
                            observed_only=observed_only, include_unknown_grad_year=include_unknown_grad_year,
                            dedupe=dedupe, degree=degree, sort_by=sort_by, _with_text=True, _clock=clock)
@@ -1525,7 +1532,7 @@ def compare_roles(jobs_conn, text_conn, companies, category=None, *, keyword=Non
                 _focused_passages(job, focus)
         matches[name] = search_meta["company_match"]
         totals[name] = {k: search_meta[k] for k in ("total", "returned", "truncated", "count_unit")}
-        fields = ("frontline_filter", "hints", "filter_coverage", "degree_filter", "source_filters",
+        fields = ("first_seen_window", "frontline_filter", "hints", "filter_coverage", "degree_filter", "source_filters",
                   "sort_by", "empty_reason", "company_coverage", "text_match_semantics", "review_only")
         filters[name] = {k: search_meta[k] for k in fields if k in search_meta}
         out[name] = jobs

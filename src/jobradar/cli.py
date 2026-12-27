@@ -653,7 +653,7 @@ def cmd_search(args):
                              recruit_type=args.type, grad_year=args.grad_year, keyword=args.keyword,
                              text=args.text, text_conn=text, include_closed=args.include_closed,
                              source_date_after=args.source_date_after, source_date_before=args.source_date_before,
-                             source_date_kind=args.source_date_kind, missing_field=args.missing_field, latest_ok_only=args.latest_ok_only, exclude_ids=args.exclude_id, title_any=args.title_any,
+                             source_date_kind=args.source_date_kind, missing_field=args.missing_field, first_seen_period=args.first_seen_period, latest_ok_only=args.latest_ok_only, exclude_ids=args.exclude_id, title_any=args.title_any,
                              observed_only=args.observed_only, degree=args.degree, sort_by=args.sort_by,
                              source_kind=args.source_kind, record_kind=args.record_kind, source_state=args.source_state,
                              limit=args.limit, after=args.after, within_ids=args.within_id, contains=args.contains, meta=meta,
@@ -717,7 +717,7 @@ def cmd_compare(args):
                               include_frontline=args.include_frontline, exclude_categories=args.exclude_category,
                               source_kind=args.source_kind, source_state=args.source_state, record_kind=args.record_kind,
                               source_date_after=args.source_date_after, source_date_before=args.source_date_before,
-                              source_date_kind=args.source_date_kind, missing_field=args.missing_field, latest_ok_only=args.latest_ok_only, exclude_ids=args.exclude_id, title_any=args.title_any,
+                              source_date_kind=args.source_date_kind, missing_field=args.missing_field, first_seen_period=args.first_seen_period, latest_ok_only=args.latest_ok_only, exclude_ids=args.exclude_id, title_any=args.title_any,
                               observed_only=args.observed_only, dedupe=args.dedupe, degree=args.degree, sort_by=args.sort_by,
                               cities=args.cities, exclude_cities=args.exclude_city, exclude_keywords=args.exclude_keyword,
                               include_unknown_grad_year=args.include_unknown_grad_year,
@@ -1014,6 +1014,7 @@ def _version() -> str:
 
 
 def _add_role_filters(sp):
+    sp.add_argument("--first-seen-period", type=lambda value: value.replace("-", "_"), choices=q.PERIODS, help="按北京时间筛选首次收录周期，不能推断企业发布时间")
     sp.add_argument("--latest-ok-only", action="store_true", help="只看48小时内、最近一次尝试成功且当次出现的启用来源岗位")
     sp.add_argument("--exclude-id", action="append", help="精确排除原始岗位 ID，最多100项，只排除对应记录，不排除同名岗位")
     sp.add_argument("--title-any", action="append", help="标题至少包含一个给定字面量，最多16项；与 keyword 取交集")

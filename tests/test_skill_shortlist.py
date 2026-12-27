@@ -172,3 +172,37 @@ def test_latest_ok_rejects_old_and_future_evidence(pool, stamp):
 def test_latest_ok_rejects_conflicts(pool, flags):
     with pytest.raises(ValueError):
         q.search_jobs(pool[0], **{"latest_ok_only": True, **flags})
+
+
+@pytest.mark.parametrize("compare", [True, False])
+def test_first_seen_period_uses_beijing_midnight_not_source_dates(pool, capsys, compare):
+    j, _ = pool
+    j.execute("UPDATE job SET first_seen=? WHERE id='s1:1'", (T(9, 16),))
+    j.execute("UPDATE job SET first_seen=? WHERE id='s1:6'", (T(10, 1),))
+    j.commit()
+    out = parity(["--first-seen-period", "today", "--keyword", "开发"],
+                 dict(first_seen_period="today", keyword="开发"), capsys, compare=compare)
+    rows = out["results"]
+    assert ids(rows["腾讯"] + rows["京东"] if compare else rows) == ["s1:1"]
+    assert out["query"]["first_seen_period"] == "today"
+    assert not q.search_jobs(j, first_seen_period="today", source_date_after="2026-01-01")
+
+
+def test_first_seen_period_window_folds_pages_after_date_filter(pool):
+    j, _ = pool
+    meta = {}
+    options = dict(first_seen_period="yesterday", dedupe=True)
+    first = q.search_jobs(j, limit=2, meta=meta, **options)
+    assert meta["total"] == 6
+    assert meta["first_seen_window"] == q.event_window(period="yesterday", now=T(10))
+    assert first + q.search_jobs(j, after=meta["next_page"], **options) == q.search_jobs(j, dedupe=True)
+    with pytest.raises(ValueError, match="重新"):
+        q.search_jobs(j, after=meta["next_page"], first_seen_period="this_month")
+    q.search_jobs(j, meta=meta)
+    assert "first_seen_window" not in meta
+
+
+@pytest.mark.parametrize("period", ["", 0, "past_week", "rolling"])
+def test_first_seen_period_invalid_input_never_widens(pool, period):
+    with pytest.raises(ValueError, match="period"):
+        q.search_jobs(pool[0], first_seen_period=period)
