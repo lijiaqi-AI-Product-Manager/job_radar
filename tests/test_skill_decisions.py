@@ -138,3 +138,24 @@ def test_comparison_channel_parity(tmp_path, monkeypatch, capsys):
         "companies": ["腾讯"], "keyword": "后端", "focus": ["enrollment"]}))
     assert not packet.is_error and json.loads(packet.content[0].text)["results"] == local["results"]
     assert local["results"]["腾讯"][0]["passages"][0]["topics"] == ["enrollment"]
+
+
+@pytest.mark.parametrize(("stamp", "state", "older"), [
+    (T(7), "fresh", True), (T(6, 23), "older_than_48h", True),
+    (T(9), "fresh", False), (T(9, 1), "clock_skew", False),
+])
+def test_text_state_is_independent_from_job_age(jobs_db, text_db, stamp, state, older, monkeypatch):
+    monkeypatch.setattr(q, "now_ts", lambda: T(9))
+    item = role(jobs_db, text_db, "明确的任职要求。")
+    text_db.execute("UPDATE job_text SET fetched_at=?", (stamp,))
+    for row in [q.get_job(jobs_db, text_db, item), q.search_jobs(jobs_db, text_conn=text_db)[0],
+                q.compare_roles(jobs_db, text_db, ["腾讯"], keyword="后端", focus=["pay"])["腾讯"][0]]:
+        assert row["text_state"] == state and row["text_before_listing"] is older
+        assert row["job_stale"] is False and row["qualification_evidence"]["text_observed_at"] == stamp
+
+
+def test_text_state_separates_no_body_from_absent_library(jobs_db, text_db):
+    ingest_run(jobs_db, "s1", [make_job()], ts=T(8))
+    for text, state in [(None, "not_loaded"), (text_db, "missing")]:
+        for row in [q.get_job(jobs_db, text, "s1:1"), q.search_jobs(jobs_db, text_conn=text)[0]]:
+            assert row["text_state"] == state and row["text_before_listing"] is None

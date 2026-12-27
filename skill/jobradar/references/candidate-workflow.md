@@ -78,7 +78,7 @@
 `qualification_evidence.degree.conflict=true` 时并列说明已存学历字段和正文候选要求；
 正文提取只是定位证据，不能覆盖原字段或代替资格确认，必须注明其观测时间。
 薪资未公开时保留未知，不根据公司、职级或市场行情补值。
-正文的 `text_observed_at` 与岗位的 `last_seen` 分开说明，旧正文不能当成本次刚核实。
+`text_state` 指正文是否在 48 小时内取得。`older_than_48h`、`undated` 或 `clock_skew` 需说明时效限制。`not_loaded` 表示未加载正文库，`missing` 表示该条没有可读正文。`text_before_listing=true` 表示正文早于岗位最近观测，不能称刚更新。正文的 `text_observed_at` 与岗位的 `last_seen` 分开说明，旧正文不能当成本次刚核实。
 
 ## 只查信息不全的候选
 

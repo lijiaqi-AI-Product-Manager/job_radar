@@ -277,7 +277,18 @@ def _source_annotations(conn, rows, *, clock=None):
     from jobradar.source_catalog import catalog
 
     sources = catalog()
+    recent_text = lookback_since(2, now=clock)
     for row in rows:
+        if "_text_present" in row:
+            present = row.pop("_text_present")
+            text_stamp = row.get("qualification_evidence", {}).get("text_observed_at")
+            row["text_state"] = (
+                "not_loaded" if present is None else "missing" if not present
+                else "undated" if not text_stamp else "clock_skew" if text_stamp > clock
+                else "older_than_48h" if text_stamp < recent_text else "fresh"
+            )
+            row["text_before_listing"] = (text_stamp < row["last_seen"]
+                                          if present and text_stamp and row.get("last_seen") else None)
         attempt, status, stamp = history.get(row["source_id"], (None, None, None))
         success = parse_ts(stamp) if stamp else None
         observed = parse_ts(row["last_seen"]) if row.get("last_seen") else None
@@ -421,7 +432,11 @@ def _qualification_evidence(row, description, requirements, observed_at):
 
 
 def _annotate_qualifications(text_conn, rows, *, terms, with_text):
-    if not rows or (text_conn is None and not with_text):
+    if text_conn is None and not with_text:
+        for row in rows:
+            row["_text_present"] = None
+        return
+    if not rows:
         return
     texts = {r["job_id"]: r for r in text_conn.execute(
         "SELECT job_id,description,requirements,fetched_at FROM job_text "
@@ -431,6 +446,8 @@ def _annotate_qualifications(text_conn, rows, *, terms, with_text):
         description = t["description"] if t else None
         requirements = t["requirements"] if t else None
         stamp = t["fetched_at"] if t else None
+        row["_text_present"] = (None if text_conn is None else
+                                bool((description or "").strip() or (requirements or "").strip()))
         _qualification_evidence(row, description, requirements, stamp)
         if terms:
             row["match"] = _snippet("\n".join(x for x in (description, requirements) if x), terms)
