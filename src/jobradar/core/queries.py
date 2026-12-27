@@ -413,14 +413,19 @@ def _jd_ids(text_conn, term: str, candidate_ids=None) -> list[str]:
         "OR requirements LIKE ? ESCAPE '\\'", (_like(term), _like(term)))]
 
 
-def _snippet(body: str, terms: list[str], width: int = 40) -> str | None:
-    """只在已读取的正文中找片段。仅标题命中时片段为空。"""
-    low = body.lower()
-    for t in terms:
-        i = low.find(t.lower())
-        if i >= 0:
-            return body[max(0, i - width):i + len(t) + width].replace("\n", " ")
-    return None
+def _term_evidence(terms, title, description, requirements):
+    """Use SQLite LIKE's ASCII-only case folding, without moving Unicode offsets."""
+    spans = []
+    for term in terms:
+        pattern = re.compile(re.escape(term), re.ASCII | re.I)
+        for key, raw in (("description", description), ("requirements", requirements), ("title", title)):
+            if raw and (match := pattern.search(raw)):
+                left = max(0, match.start() - 40)
+                right = min(len(raw), match.end() + 40)
+                spans.append({"term": term, "field": key, "start": match.start(), "end": match.end(),
+                              "context": raw[left:right], "clipped": left > 0 or right < len(raw)})
+                break
+    return spans
 
 
 def _qualification_evidence(row, description, requirements, observed_at):
@@ -464,7 +469,9 @@ def _annotate_qualifications(text_conn, rows, *, terms, with_text):
                                 bool((description or "").strip() or (requirements or "").strip()))
         _qualification_evidence(row, description, requirements, stamp)
         if terms:
-            row["match"] = _snippet("\n".join(x for x in (description, requirements) if x), terms)
+            spans = _term_evidence(terms, row["title"], description, requirements)
+            row["term_evidence"] = spans
+            row["match"] = next((s["context"].replace("\n", " ") for s in spans if s["field"] != "title"), None)
         if with_text:
             row.update(description=description, requirements=requirements)
         if terms or with_text:

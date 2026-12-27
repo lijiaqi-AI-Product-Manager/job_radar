@@ -159,3 +159,26 @@ def test_text_state_separates_no_body_from_absent_library(jobs_db, text_db):
     for text, state in [(None, "not_loaded"), (text_db, "missing")]:
         for row in [q.get_job(jobs_db, text, "s1:1"), q.search_jobs(jobs_db, text_conn=text)[0]]:
             assert row["text_state"] == state and row["text_before_listing"] is None
+
+
+def test_term_evidence_uses_real_offsets_and_preserves_negation(jobs_db, text_db):
+    item = make_job(title="Python工程师", description="İ" * 50 + "不支持远程办公。", requirements="实习需 100% 出勤。")
+    ingest_run(jobs_db, "s1", [item], ts=T(9))
+    upsert_texts(text_db, [item], ts=T(9))
+    row, = q.search_jobs(jobs_db, text_conn=text_db, text="python 远程 100% 远程")
+    evidence = {span["term"]: span for span in row["term_evidence"]}
+    assert "100%" in row["match"] and "不支持远程" in evidence["远程"]["context"]
+    assert evidence["python"]["field"] == "title" and evidence["100%"]["field"] == "requirements"
+    assert evidence["远程"]["start"] == 53 and len(evidence) == 3
+    for term, span in evidence.items():
+        actual = getattr(item, span["field"])[span["start"]:span["end"]]
+        assert actual.lower() == term and actual in span["context"]
+    assert row["term_evidence"] == q.compare_roles(
+        jobs_db, text_db, ["腾讯"], text="python 远程 100%", focus=["work_mode"])["腾讯"][0]["term_evidence"]
+
+
+def test_term_evidence_distinguishes_title_only_and_empty_body(jobs_db, text_db):
+    ingest_run(jobs_db, "s1", [make_job(title="CAD_设计师")], ts=T(9))
+    row, = q.search_jobs(jobs_db, text_conn=text_db, text="cad_")
+    assert row["match"] is None and row["term_evidence"][0]["field"] == "title"
+    assert "term_evidence" not in q.search_jobs(jobs_db)[0]
