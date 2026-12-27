@@ -1,8 +1,8 @@
-# Job Radar Skill · 4.0.0
+# Job Radar Skill · 4.1.0
 
 希望の勤務地や職種、譲れない条件を伝えるだけ。Job Radar は中国の新卒採用、インターン、中途採用、応募日程を手元のデータから検索し、募集要項の原文に案内します。
 
-**[スキルをダウンロード · jobradar-skill.zip](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/download/v4.0.0/jobradar-skill.zip)** · [導入ガイド](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/SKILL-GUIDE.md) · [会話例](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/examples.md)
+**[スキルをダウンロード · jobradar-skill.zip](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/download/v4.1.0/jobradar-skill.zip)** · [導入ガイド](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/SKILL-GUIDE.md) · [会話例](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/examples.md)
 
 <p align="center">
   <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/latest"><img src="https://img.shields.io/github/v/release/lijiaqi-AI-Product-Manager/job_radar?cacheSeconds=300&color=58bfa5" alt="Latest release"></a>
@@ -35,6 +35,10 @@
 > 直近2日間に掲載を確認できたものに絞ってください。2件目の専攻条件を原文とリンク付きで教えてください。
 
 前の回答の求人IDを使って確認できます。記載のない条件は未確認として扱います。締切日が明記された求人は、北京時間でその日の終了後、通常の検索結果から外れます。
+
+> 今の候補だけを締切順に並べて。学歴や勤務地が書かれていない求人は、別に探して。
+
+[候補の絞り込みと未記載項目の確認](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/candidate-workflow.md) · `within_ids` · `review_unknowns`
 
 ## 候補を比較する
 
@@ -117,13 +121,13 @@ jobradar compare 药明康德 正大天晴 --type campus --keyword 研发 --per-
 
 | 集計時点 | 求人記録の総数 | 通常表示の件数 | 本文ありの割合 | 日程の件数 | うち手動登録 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `2026-12-26T03:52:11Z` | 384,245 | 301,143 | 97.4% | 5,606 | 2,081 |
+| `2026-12-27T02:12:06Z` | 384,318 | 300,212 | 97.4% | 5,593 | 2,081 |
 
 | 有効な情報源 | 登録企業 | アダプター | 対象企業リストの網羅率 | 公式 / 集約 |
 | :--- | :--- | :--- | :--- | :--- |
 | 2,202 | 2,168 | 27 | 916 / 1,655 · 55.35% | 597 / 319 |
 
-通常表示の件数は北京時間の 2026-12-26 時点です。登録企業が現在募集中とは限りません。収集は毎日ですが、更新時刻は情報源ごとに異なります。取得に失敗しても履歴は残ります。再確認できなかった求人は掲載元で確認してください。
+通常表示の件数は北京時間の 2026-12-27 時点です。登録企業が現在募集中とは限りません。収集は毎日ですが、更新時刻は情報源ごとに異なります。取得に失敗しても履歴は残ります。再確認できなかった求人は掲載元で確認してください。
 
 [最新データ](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest) · [集計方法](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/COVERAGE.md) · [配布状況](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/DISTRIBUTION.md) · `jobradar stats`
 

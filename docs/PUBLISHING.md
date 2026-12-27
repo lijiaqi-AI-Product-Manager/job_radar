@@ -16,7 +16,7 @@
 | jobsearchradar-4.0.0-py3-none-any.whl | GitHub、PyPI | `f8f6f3ae35a2291518dc252e5175beef059bfc15d0bb33dfac99896440a7b76c` |
 | jobsearchradar-4.0.0.tar.gz | GitHub、PyPI | `4436a1c5ea09ccc71f3bd042bf21771a53e2d4f5ca1399f02eaf76598e09659f` |
 
-[发布任务](https://github.com/lijiaqi-AI-Product-Manager/job_radar/actions/runs/51939687324)复算了[两代快照的历史保留情况](RELEASE.md)。[公开报告](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/download/data-latest/preservation-298d51fe2407d45cf88b.json) 的摘要与[发行清单](release-snapshot.json)一致。详情见[安装核验](INSTALLATION.md)与[查询对照](../evals/results/2026-12-26.md)。
+[发布任务](https://github.com/lijiaqi-AI-Product-Manager/job_radar/actions/runs/51939687324)复算了[两代快照的历史保留情况](RELEASE.md)。[公开报告](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/download/data-latest/preservation-298d51fe2407d45cf88b.json) 的摘要与[4.0.0 发行清单](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/v4.0.0/docs/release-snapshot.json)一致。详情见[安装核验](INSTALLATION.md)与[查询对照](../evals/results/2026-12-26.md)。
 
 ## 3.0.0 发行记录
 

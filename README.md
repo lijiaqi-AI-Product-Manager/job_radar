@@ -1,8 +1,8 @@
-# Job Radar Skill · 4.0.0
+# Job Radar Skill · 4.1.0
 
 把城市、方向和硬性条件告诉助手。Job Radar 在本地查校招、实习、社招和招聘日历，帮你比较岗位要求，找到对应的招聘原文。
 
-**[下载求职技能 · jobradar-skill.zip](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/download/v4.0.0/jobradar-skill.zip)** · [安装和使用](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/SKILL-GUIDE.md) · [对话示例](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/examples.md)
+**[下载求职技能 · jobradar-skill.zip](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/download/v4.1.0/jobradar-skill.zip)** · [安装和使用](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/SKILL-GUIDE.md) · [对话示例](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/examples.md)
 
 <p align="center">
   <a href="https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/latest"><img src="https://img.shields.io/github/v/release/lijiaqi-AI-Product-Manager/job_radar?cacheSeconds=300&color=58bfa5" alt="Latest release"></a>
@@ -35,6 +35,10 @@
 > 只保留最近两天在来源里见过的。第二个岗位要求什么专业？把原文和链接给我。
 
 助手按岗位编号接着查。企业没写的条件保留为“待核实”，有明确截止日的岗位过了当天就退出默认搜索，按北京时间计算。
+
+> 只看刚才的清单，按截止日期排序。再单独查一组学历或城市没写全的。
+
+[按原清单筛选与补查](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/skill/jobradar/references/candidate-workflow.md) · `within_ids` · `review_unknowns`
 
 ## 从候选到投递
 
@@ -117,13 +121,13 @@ jobradar compare 药明康德 正大天晴 --type campus --keyword 研发 --per-
 
 | 统计时间 | 全部岗位记录 | 默认可见记录 | 可见记录有正文 | 招聘日历 | 其中人工整理 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `2026-12-26T03:52:11Z` | 384,245 | 301,143 | 97.4% | 5,606 | 2,081 |
+| `2026-12-27T02:12:06Z` | 384,318 | 300,212 | 97.4% | 5,593 | 2,081 |
 
 | 启用来源 | 配置公司 | 采集适配器 | 固定目标池覆盖 | 官方 / 聚合 |
 | :--- | :--- | :--- | :--- | :--- |
 | 2,202 | 2,168 | 27 | 916 / 1,655 · 55.35% | 597 / 319 |
 
-默认可见记录按北京时间 2026-12-26 计算。配置覆盖只表示已接入，岗位可见也不保证此刻可投。每日安排采集，各来源刷新时间可能不同。失败时保留已有记录，未再次见到的岗位需回原站确认。
+默认可见记录按北京时间 2026-12-27 计算。配置覆盖只表示已接入，岗位可见也不保证此刻可投。每日安排采集，各来源刷新时间可能不同。失败时保留已有记录，未再次见到的岗位需回原站确认。
 
 [最新数据](https://github.com/lijiaqi-AI-Product-Manager/job_radar/releases/tag/data-latest) · [统计口径](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/COVERAGE.md) · [下载渠道](https://github.com/lijiaqi-AI-Product-Manager/job_radar/blob/main/docs/DISTRIBUTION.md) · `jobradar stats`
 
