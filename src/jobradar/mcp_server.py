@@ -110,12 +110,14 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
                 title_any: list[str] | None = None,
                 within_ids: list[str] | None = None,
                 variant_of: str | None = None,
+                focus: list[Topic] | None = None,
                 exclude_ids: list[str] | None = None,
                 latest_ok_only: bool = False,
                 first_seen_period: Period | None = None,
                 source_id: str | None = None,
                 review_unknowns: bool = False) -> dict:
     """搜索在招岗位。recruit_type: campus(校招)/intern(实习)/social(社招)；
+    focus 只为取回的岗位增加所选主题原文片段，不参与筛选或资格判断。
     variant_of 与 dedupe=false 一起展开指定 ID 的同组记录。保留此前筛选条件。
     within_ids 只在给定原始 ID 里再次搜索，最多100项；按新条件排序，shortlist.missing_ids 表示库中未找到。
     company 为公司名（支持「中核」这类简称映射）；匹配不上时返回空 + company_match 说明是
@@ -169,7 +171,7 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
             rows = q.search_jobs(conn, company=company, category=category, city=city,
                                  recruit_type=recruit_type, grad_year=grad_year, keyword=keyword,
                                  text=text, text_conn=text_conn, include_closed=include_closed, observed_only=observed_only,
-                                 limit=min(limit, 200), after=after, within_ids=within_ids, variant_of=variant_of, contains=contains, meta=meta, degree=degree, sort_by=sort_by,
+                                 limit=min(limit, 200), after=after, within_ids=within_ids, variant_of=variant_of, focus=focus, contains=contains, meta=meta, degree=degree, sort_by=sort_by,
                                  source_date_after=source_date_after, source_date_before=source_date_before,
                                  source_date_kind=source_date_kind, missing_field=missing_field, review_unknowns=review_unknowns, source_id=source_id, first_seen_period=first_seen_period, latest_ok_only=latest_ok_only, exclude_ids=exclude_ids, title_any=title_any,
                                  source_kind=source_kind, record_kind=record_kind, source_state=source_state,

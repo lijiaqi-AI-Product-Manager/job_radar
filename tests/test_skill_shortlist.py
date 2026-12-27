@@ -365,3 +365,39 @@ def test_guided_decisions_replay_from_the_packaged_skill(pool, tmp_path, capsys)
             assert not set(ids(local["results"])).intersection(previous.values())
         else:
             assert all(local["results"].values())
+
+
+def test_search_focus_remains_pageable_without_inventing_eligibility(pool, capsys):
+    j, x = pool
+    data = parity(["--focus", "language", "--focus", "experience", "--keyword", "开发", "--limit", "2"],
+                  dict(focus=["language", "experience"], keyword="开发", limit=2), capsys)
+    criteria = dict(text_conn=x, focus=["language", "experience"], keyword="开发", dedupe=True)
+    assert data["query"]["focus"] == criteria["focus"] and data["total"] == 3
+    rows = data["results"] + q.search_jobs(j, **criteria, after=data["next_page"])
+    assert ids(rows) == ids(q.search_jobs(j, keyword="开发", dedupe=True))
+    assert all(r["has_text"] and "requirements" not in r and "description" not in r for r in rows)
+    with pytest.raises(ValueError, match="重新"):
+        q.search_jobs(j, after=data["next_page"], **{**criteria, "focus": ["major"]})
+
+
+def test_search_focus_same_passages_as_detail_and_comparison(pool):
+    j, x = pool
+    x.execute("UPDATE job_text SET requirements='每周必须到岗四天，不支持远程。'")
+    topics = ["attendance", "work_mode"]
+    hits = q.search_jobs(j, text_conn=x, focus=topics, keyword="开发", company="腾讯")
+    detail = q.get_jobs(j, x, ids(hits), focus=topics)
+    compare = q.compare_roles(j, x, ["腾讯"], focus=topics, keyword="开发")["腾讯"]
+    assert [h["passages"] for h in hits] == [d["passages"] for d in detail] == [r["passages"] for r in compare]
+    assert all(hit["passages"] for hit in hits)
+    rows = q.search_jobs(j, focus=topics)
+    assert all(not r["has_text"] and r["text_state"] == "not_loaded" for r in rows)
+
+
+def test_search_focus_does_not_fetch_body_per_row(pool):
+    j, x = pool
+    sql = []
+    x.set_trace_callback(sql.append)
+    assert len(q.search_jobs(j, text_conn=x, focus=["travel", "pay"])) == 6
+    assert len([s for s in sql if s.startswith("SELECT")]) == 1
+    with pytest.raises(ValueError, match="focus"):
+        q.search_jobs(j, text_conn=x, focus=["unknown"])

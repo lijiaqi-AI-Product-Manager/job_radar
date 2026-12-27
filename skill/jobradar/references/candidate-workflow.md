@@ -67,6 +67,8 @@
 
 ## 必须读取原文的要求
 
+“找实习，把每周出勤要求也列出来”可直接给 `search_jobs` 传 `focus=["attendance"]`，CLI 用 `search --focus attendance`。只给本页附原文，不会排除没有证据的记录，也不判断是否满足。翻页时保留主题。
+
 只核对一两项时可以给 `get_job` 传 `focus` 数组。出勤用 `attendance`，实习时长用 `duration`，
 到岗用 `arrival`，办公方式用 `work_mode`，留用用 `conversion`，薪资用 `pay`。其他主题有
 `degree`、`major`、`language`、`experience`。跨学年、留学或实习资格分别用 `graduation` 查毕业时间范围、`enrollment` 查在读要求。用原句核对月份与身份，不补填 `grad_year`；没有明确毕业月份时也不能从届次反推。

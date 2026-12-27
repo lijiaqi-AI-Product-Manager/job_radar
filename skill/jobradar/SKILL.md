@@ -35,6 +35,7 @@ description: 查中国校招、实习、社招与招聘日历。用户要按城�
 
 ## 追问与复核
 
+- 首轮要求列出出勤、毕业范围或投递材料时，可给搜索和对比直接加 `focus` 取证。此参数不筛选岗位。
 - 同时接受多个名称用 `title_any`。只在上次展示的清单里挑用 `within_ids`；另找没看过的记录用 `exclude_ids`。查看某一折叠组用 `variant_of` 和 `dedupe=false`。更改筛选不沿用旧翻页位置。
 - 别漏掉信息不全的候选时先查严格结果，再单独传 `review_unknowns=true`。按 `review_fields` 说明待核实项。完整流程见[连续追问](references/candidate-workflow.md#连续追问示例)。
 - 本周新收录且仍可见用 `first_seen_period=this_week`。只看最近一次尝试成功的近期岗位用 `latest_ok_only=true`。核实来源异常时，用同一 `source_id` 从来源状态回到岗位。遇到旧工具缺参数，先读安装说明。
