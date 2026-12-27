@@ -1461,11 +1461,31 @@ def _source_error_kind(error):
     """Avoid passing arbitrary crawler diagnostics or URLs into a conversation."""
     if not error:
         return None
+    if error.startswith("ComplianceError:"):
+        return "ComplianceError"
     for code in ("ReadTimeout", "ConnectTimeout", "ConnectError", "TimeoutError", "HTTPStatusError",
                  "empty result", "job count dropped", "budget exceeded"):
         if code.casefold() in error.casefold():
             return code
     return "source_error"
+
+
+def _problem_groups(rows):
+    """Each source appears at most once. A failed attempt can also be stale."""
+    counts, visible = Counter(), Counter()
+    for row in rows:
+        status = row["last_status"]
+        if status == "ok":
+            if not row["stale"]:
+                continue
+            reason = "clock_skew" if row["clock_skew"] else "stale"
+        else:
+            reason = row["error"] or "unspecified"
+        counts[status, reason] += 1
+        visible[status, reason] += row["open_jobs"]
+    return [{"status": status, "reason": reason, "sources": counts[status, reason],
+             "visible_records": visible[status, reason]}
+            for status, reason in sorted(counts, key=lambda k: (-visible[k], -counts[k], k))]
 
 
 def status_report(conn, *, now, verbose=False, company=None, source_id=None, last_status=None,
@@ -1521,6 +1541,7 @@ def status_report(conn, *, now, verbose=False, company=None, source_id=None, las
     scoped = bool(source_state or company or source_id or last_status or problems_only or include_companies)
     summary = data_status_summary(rows, limit=None if verbose else 10)
     totals = Counter(row["source_state"] for row in rows)
+    summary["problem_groups"] = _problem_groups(rows)
     summary["by_source_state"] = {state: totals[state] for state in states}
     if match is not None:
         summary["company_match"] = match.as_meta()

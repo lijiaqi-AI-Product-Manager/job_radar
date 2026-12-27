@@ -141,3 +141,35 @@ def test_catalog_scope_summary_matches_full_list_across_clients(status, capsys, 
     assert local["counts"]["sources"] == local["by_source_state"]["unknown"] == 4
     with pytest.raises(ValueError, match="source_state"):
         q.status_report(status, now=T(9), source_state="none")
+
+
+def test_problem_groups_explain_stale_without_counting_failed_rows_twice(status):
+    _, report = q.status_report(status, now=T(9))
+    groups = {(g["status"], g["reason"]): (g["sources"], g["visible_records"])
+              for g in report["problem_groups"]}
+    assert groups == {("failed", "source_error"): (1, 9), ("failed", "ReadTimeout"): (1, 0),
+                      ("ok", "stale"): (1, 1)}
+    assert "private-marker" not in json.dumps(report)
+    _, scoped = q.status_report(status, now=T(9), company="腾讯")
+    assert scoped["problem_groups"] == [
+        {"status": "failed", "reason": "source_error", "sources": 1, "visible_records": 2}]
+
+
+def test_problem_groups_include_unlisted_issues_without_raw_links(status):
+    for i in range(15):
+        ingest_run(status, f"compliance-{i}", [], ts=T(9), ok=False,
+                   error="ComplianceError: https://example.invalid/private-marker robots.txt blocked")
+    rows, report = q.status_report(status, now=T(9), last_status="failed")
+    assert len(rows) == 10 and report["omitted_sources"] == 7
+    assert sum(row["sources"] for row in report["problem_groups"]) == 17
+    assert {"status": "failed", "reason": "ComplianceError", "sources": 15,
+            "visible_records": 0} in report["problem_groups"]
+    assert "private-marker" not in json.dumps([rows, report])
+
+
+def test_problem_groups_future_success_and_latest_rejection(status):
+    ingest_run(status, "clock", [make_job(source_id="clock")], ts=T(10))
+    ingest_run(status, "recovered", [], ts=T(9, 1))
+    _, report = q.status_report(status, now=T(9))
+    keys = {(g["status"], g["reason"]) for g in report["problem_groups"]}
+    assert ("ok", "clock_skew") in keys and ("rejected", "empty result") in keys

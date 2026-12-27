@@ -340,6 +340,7 @@ def data_status(verbose: bool = False, company: str | None = None, source_id: st
                 problems_only: bool = False, include_companies: bool = False,
                 source_state: Literal["enabled", "disabled", "unknown"] | None = None) -> dict:
     """默认返回计数与最多十个异常来源。按当前快照各来源最近一次尝试筛选，非当天采集报告。
+    problem_groups 分组解释异常来源与可见记录数，每个异常来源只计一次。
     source_state 按客户端内置目录筛选。by_source_state 是筛选后所有来源按状态的计数。
     可指定 company、source_id 或 last_status。include_companies 为每个来源给出最多五家与历史记录
     有关联的公司，omitted_companies 为省略数，无法归属留空。指定公司后只统计其可见记录。
