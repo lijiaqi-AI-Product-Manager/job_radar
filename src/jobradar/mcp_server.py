@@ -77,6 +77,9 @@ def _guard(fn, lang=None):
         return error("database", f"本地数据读取失败（{e}）；运行 `jobradar update --force` 重新下载")
 
 
+Topic = Literal["attendance", "duration", "work_mode", "conversion", "arrival", "pay",
+                                "experience", "degree", "major", "language", "graduation", "enrollment",
+                                "travel", "shifts", "work_permit", "materials", "application_window"]
 ReviewField = Literal["degree", "city", "grad_year", "deadline"]
 DateKind = Literal["published", "updated", "mixed", "notice", "unverified", "missing"]
 
@@ -185,9 +188,7 @@ def search_jobs(company: str | None = None, category: str | None = None, city: s
 
 @server.tool()
 def get_job(job_id: str | None = None, also: list[str] | None = None, previous_as_of: str | None = None,
-            focus: list[Literal["attendance", "duration", "work_mode", "conversion", "arrival", "pay",
-                                "experience", "degree", "major", "language", "graduation", "enrollment",
-                                "travel", "shifts", "work_permit", "materials", "application_window"]] | None = None,
+            focus: list[Topic] | None = None,
             url: str | None = None) -> dict:
     """按上一轮实际展示的 id 读取详情，含已下架岗位和可用 JD 原文。不要按新排序复查旧序号。
     只有公开链接时可单独传 url，仅匹配本地记录，不联网。url_match.match 为 ambiguous 或 listing 时，
@@ -262,7 +263,8 @@ def compare_roles(companies: list[str], category: str | None = None, keyword: st
                   source_date_kind: DateKind | None = None, missing_field: ReviewField | None = None,
                   cities: list[str] | None = None, exclude_cities: list[str] | None = None,
                   exclude_keywords: list[str] | None = None, include_unknown_grad_year: bool = False,
-                  deadline_before: str | None = None, deadline_after: str | None = None) -> dict:
+                  deadline_before: str | None = None, deadline_after: str | None = None,
+                  focus: list[Topic] | None = None) -> dict:
     """取多家公司同类岗位的 JD 原文，供对比要求差异。按职类 category、标题关键词 keyword
     或 JD 全文 text 选岗位（至少给一个）。missing_companies 是未收录公司；no_matching_jobs
     是已收录但筛选后没有岗位；ambiguous_companies 需要澄清名称。旧字段 not_found 汇总所有空结果，
@@ -271,6 +273,7 @@ def compare_roles(companies: list[str], category: str | None = None, keyword: st
     source_date_after / source_date_before 和 source_date_kind 与搜索口径相同，区分发布与更新时间。
     missing_field 只补查目标字段未知的记录，review_only=true 不能视为符合。
     默认保留全部原记录，dedupe=True 在每家公司内先折叠再截取。company_counts 给出各自口径。
+    focus 可按与 get_job 相同的主题只返回原文片段，未命中不代表不限。
     exclude_categories排除固定职类，company_filters说明各公司的过滤情况。"""
     def run():
         with db("jobs") as conn, db("text", required=False) as text_conn:
@@ -280,7 +283,7 @@ def compare_roles(companies: list[str], category: str | None = None, keyword: st
                 return {"error": "需要 category、keyword 或 text", "results": {}}
             meta = {}
             out = q.compare_roles(conn, text_conn, companies, category, keyword=keyword, text=text,
-                                  per_company=min(per_company, 20), meta=meta, city=city,
+                                  per_company=min(per_company, 20), meta=meta, focus=focus, city=city,
                                   recruit_type=recruit_type, grad_year=grad_year,
                                   include_frontline=include_frontline, exclude_categories=exclude_categories,
                                   source_date_after=source_date_after, source_date_before=source_date_before,

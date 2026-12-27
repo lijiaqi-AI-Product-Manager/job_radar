@@ -712,7 +712,7 @@ def cmd_compare(args):
             raise SystemExit("compare 需要 --category、--keyword 或 --text")
         meta = {}
         out = q.compare_roles(conn, text_conn, args.companies, args.category, keyword=args.keyword,
-                              text=args.text, per_company=args.per_company, meta=meta,
+                              text=args.text, per_company=args.per_company, meta=meta, focus=args.focus,
                               city=args.city, recruit_type=args.type, grad_year=args.grad_year,
                               include_frontline=args.include_frontline, exclude_categories=args.exclude_category,
                               source_kind=args.source_kind, source_state=args.source_state, record_kind=args.record_kind,
@@ -1105,6 +1105,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--category", help="职类，见 skill references/fields.md")
     sp.add_argument("--keyword", help="标题关键词，如 研发")
     sp.add_argument("--text", help="JD 全文检索词，如 论文；与 --keyword 不同，它在职责/要求原文里找")
+    sp.add_argument("--focus", action="append", choices=q.PASSAGE_TOPICS, help="按主题比较原文，可重复")
     sp.add_argument("--per-company", type=int, default=5)
     sp.add_argument("--dedupe", action=argparse.BooleanOptionalAction, default=False,
                     help="按公司内同类记录折叠后再对比，默认保留每条原始记录")

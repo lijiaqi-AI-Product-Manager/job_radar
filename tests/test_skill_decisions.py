@@ -95,3 +95,46 @@ def test_materials_across_fields_do_not_replace_each_other(jobs_db, text_db):
     upsert_texts(text_db, [job], ts=T(8))
     row, = q.get_jobs(jobs_db, text_db, [job.id], focus=["materials"])
     assert [r["field"] for r in row["passages"]] == ["requirements", "description"]
+
+
+def test_comparison_focus_matches_details_without_dropping_missing_rows(jobs_db, text_db):
+    item = role(jobs_db, text_db, "在读学生。实习三个月。其他内容。")
+    ingest_run(jobs_db, "s2", [make_job(source_id="s2", company="美团")], ts=T(9))
+    meta = {}
+    options = dict(keyword="后端", meta=meta)
+    names = ["腾讯", "美团", "未知"]
+    scoped = q.compare_roles(jobs_db, text_db, names, focus=["duration", "pay"], **options)
+    assert list(scoped) == names and not scoped["未知"]
+    expected = q.get_jobs(jobs_db, text_db, [item], focus=["duration", "pay"])[0]
+    assert scoped["腾讯"][0]["passages"] == expected["passages"]
+    assert scoped["腾讯"][0]["unmatched_topics"] == ["pay"]
+    assert not scoped["美团"][0]["has_text"]
+    assert "requirements" not in scoped["腾讯"][0]
+    assert meta["query"]["focus"] == ["duration", "pay"]
+    full = q.compare_roles(jobs_db, text_db, names, **options)
+    assert "focus" not in meta["query"] and "其他内容" in full["腾讯"][0]["requirements"]
+
+
+@pytest.mark.parametrize("topics", [[], ["unrecognized"], "pay"])
+def test_comparison_rejects_invalid_topics_even_for_no_matches(jobs_db, text_db, topics):
+    with pytest.raises(ValueError, match="focus"):
+        q.compare_roles(jobs_db, text_db, ["未知"], keyword="后端", focus=topics)
+
+
+def test_comparison_channel_parity(tmp_path, monkeypatch, capsys):
+    from contextlib import closing
+
+    from jobradar.store.migrate import connect
+
+    monkeypatch.setenv("JOBRADAR_HOME", str(tmp_path))
+    mcp = pytest.importorskip("jobradar.mcp_server")
+    with closing(connect(tmp_path / "jobs.db", "jobs")) as j, closing(connect(tmp_path / "jd_text.db", "text")) as x:
+        role(j, x, "仅面向在读学生。")
+        j.commit()
+        x.commit()
+    cli.main(["compare", "腾讯", "--keyword", "后端", "--focus", "enrollment"])
+    local = json.loads(capsys.readouterr().out)
+    packet = asyncio.run(mcp.server.call_tool("compare_roles", {
+        "companies": ["腾讯"], "keyword": "后端", "focus": ["enrollment"]}))
+    assert not packet.is_error and json.loads(packet.content[0].text)["results"] == local["results"]
+    assert local["results"]["腾讯"][0]["passages"][0]["topics"] == ["enrollment"]

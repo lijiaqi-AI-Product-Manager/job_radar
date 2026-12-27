@@ -1436,11 +1436,12 @@ def compare_roles(jobs_conn, text_conn, companies, category=None, *, keyword=Non
                   source_state=None, observed_only=False, dedupe=False, degree=None, sort_by=None,
                   cities=None, exclude_cities=None, exclude_keywords=None, include_unknown_grad_year=False,
                   deadline_before=None, deadline_after=None, source_date_after=None, source_date_before=None,
-                  source_date_kind=None, missing_field=None) -> dict:
+                  source_date_kind=None, missing_field=None, focus=None) -> dict:
     """每家公司取 per_company 个同类岗位（按职类、标题关键词和/或 JD 全文）及其 JD 原文。对比由调用方（agent）完成。
     空列表需结合 company_matches、company_filters 区分主体未收录、歧义和筛选后无结果。"""
     if not category and not keyword and not text:
         raise ValueError("compare_roles needs category, keyword or text")
+    focus = _detail_options(focus, None)
     positive(per_company, "per_company")
     if not isinstance(companies, (list, tuple)) or not companies:
         raise ValueError("公司列表至少提供一家公司")
@@ -1461,6 +1462,9 @@ def compare_roles(jobs_conn, text_conn, companies, category=None, *, keyword=Non
                            source_state=source_state, source_kind=source_kind, record_kind=record_kind,
                            observed_only=observed_only, include_unknown_grad_year=include_unknown_grad_year,
                            dedupe=dedupe, degree=degree, sort_by=sort_by, _with_text=True, _clock=clock)
+        if focus:
+            for job in jobs:
+                _focused_passages(job, focus)
         matches[name] = search_meta["company_match"]
         totals[name] = {k: search_meta[k] for k in ("total", "returned", "truncated", "count_unit")}
         fields = ("frontline_filter", "hints", "filter_coverage", "degree_filter", "source_filters",
@@ -1472,6 +1476,8 @@ def compare_roles(jobs_conn, text_conn, companies, category=None, *, keyword=Non
         if missing_field:
             meta["review_only"] = True
         common = {k: v for k, v in search_meta["query"].items() if k not in {"company", "limit", "contains"}}
+        if focus:
+            common["focus"] = focus
         meta.update(
             query={**common, "companies": list(out), "per_company": per_company},
             company_matches=matches,
